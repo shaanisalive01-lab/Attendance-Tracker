@@ -264,3 +264,22 @@ test('marked, holiday and cancelled classes cannot be swapped', () => {
   assert.equal(canRelocate({ status: null, free: true }), false);
   assert.equal(canRelocate({ status: null }), true);
 });
+
+import { timeState, minutesBetween, inWords } from '../js/model.js';
+
+test('timeState: over, now and later by date and clock', () => {
+  assert.equal(timeState('2026-12-01', '09:00', '10:00', '2026-12-02', '08:00'), 'over');   // earlier day
+  assert.equal(timeState('2026-12-03', '09:00', '10:00', '2026-12-02', '23:00'), 'later');  // later day
+  assert.equal(timeState('2026-12-02', '09:00', '10:00', '2026-12-02', '08:59'), 'later');
+  assert.equal(timeState('2026-12-02', '09:00', '10:00', '2026-12-02', '09:00'), 'now');    // starts now
+  assert.equal(timeState('2026-12-02', '09:00', '10:00', '2026-12-02', '09:59'), 'now');
+  assert.equal(timeState('2026-12-02', '09:00', '10:00', '2026-12-02', '10:00'), 'over');   // ended exactly now
+});
+
+test('minutesBetween and inWords', () => {
+  assert.equal(minutesBetween('09:15', '10:50'), 95);
+  assert.equal(inWords(95), 'in 1 h 35 min');
+  assert.equal(inWords(60), 'in 1 h');
+  assert.equal(inWords(20), 'in 20 min');
+  assert.equal(inWords(0), 'now');
+});

@@ -320,3 +320,24 @@ export function swapClasses(d, a, b) {
 
 /** Classes that can be swapped or moved: not holidays, cancelled or already marked. */
 export const canRelocate = (inst) => !inst.free && inst.status === null;
+
+// ---------- live schedule ----------
+
+/** 'over' | 'now' | 'later' for a class on `date` from start..end, given the current local date and HH:MM. */
+export function timeState(date, start, end, today, nowHHMM) {
+  if (date < today) return 'over';
+  if (date > today) return 'later';
+  if (end <= nowHHMM) return 'over';
+  if (start <= nowHHMM) return 'now';
+  return 'later';
+}
+
+/** Minutes from a to b (both HH:MM, same day). */
+export const minutesBetween = (a, b) => (Number(b.slice(0, 2)) * 60 + Number(b.slice(3, 5))) - (Number(a.slice(0, 2)) * 60 + Number(a.slice(3, 5)));
+
+/** Friendly "in 1 h 5 min" / "in 20 min". */
+export function inWords(min) {
+  if (min <= 0) return 'now';
+  const h = Math.floor(min / 60), m = min % 60;
+  return `in ${h ? `${h} h${m ? ' ' : ''}` : ''}${m ? `${m} min` : ''}`;
+}

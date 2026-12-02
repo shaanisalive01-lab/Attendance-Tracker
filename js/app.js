@@ -3,7 +3,7 @@ import { ctx, esc, fmtPct, STATUS_TEXT } from './ctx.js';
 import { createStore } from './store.js';
 import { addDays, formatLong, formatDay, fmtTime, todayISO, isISODate, weekday } from './dates.js';
 import { icon } from './icons.js';
-import { computeStats, instancesBetween, upcomingCounts, logKey, trendSeries, crossingForecast, canRelocate } from './model.js';
+import { computeStats, instancesBetween, upcomingCounts, logKey, trendSeries, crossingForecast, canRelocate, timeState, minutesBetween, inWords } from './model.js';
 import { percent, skipAllowance, recovery, statusOf, meets } from './calc.js';
 import { initSheets, openMenu, openBunk, openSkip, openTimetable, openSettings, openBackup } from './sheets.js';
 import { openExtra } from './extras.js';
@@ -64,7 +64,7 @@ function dayInstances() {
   const holiday = store.state.holidays[ctx.ui.date] !== undefined;
   return all.filter((i) => !i.free || (!holiday && !classes.some((c) => c.start < i.end && c.end > i.start)));
 }
-const freeCard = (i) => `<div class="card free"><div class="row-top"><div><div class="time">${fmtTime(i.start)} – ${fmtTime(i.end)}</div><div class="subj">Free period</div></div><span class="chip none">${esc(i.label)}</span></div>
+const freeCard = (i, cls = '') => `<div class="card free ${cls}"><div class="row-top"><div><div class="time">${fmtTime(i.start)} – ${fmtTime(i.end)}</div><div class="subj">Free period</div></div><span class="chip none">${esc(i.label)}</span></div>
   <div class="actions"><button type="button" data-act="fill-free" data-date="${i.date}" data-start="${i.start}" data-end="${i.end}" aria-label="Add a class in the free period ${fmtTime(i.start)} to ${fmtTime(i.end)}">${icon('plus', { size: 18 })}Add a class here</button></div></div>`;
 const swapBtn = (i, cls = '') => (canRelocate(i) ? `<button type="button" class="${cls}" data-act="swap" data-date="${i.date}" data-slot="${esc(i.slotId)}" aria-label="Swap or move ${esc(subjectName(i.subjectId))} at ${fmtTime(i.start)}">${icon('history', { size: 16 })}Swap or move</button>` : '');
 
@@ -101,6 +101,16 @@ const STATUS_CHIP = {
 const statusChip = (st) => (st ? `<span class="chip ${STATUS_CHIP[st][0]}">${icon(STATUS_CHIP[st][1], { size: 14 })}${STATUS_CHIP[st][2]}</span>` : '');
 
 // ---------- Schedule panel ----------
+const nowHHMM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const isLiveClass = (i) => !i.free && i.status !== 'C' && i.status !== 'H';
+/** Time state of each class in the list, plus which one is next today. */
+function liveStates(list) {
+  const t = todayISO(), n = nowHHMM();
+  const states = list.map((i) => timeState(i.date, i.start, i.end, t, n));
+  const next = ctx.ui.date === t ? list.findIndex((i, k) => isLiveClass(i) && states[k] === 'later') : -1;
+  return { states, next, now: n };
+}
+
 function renderSchedule() {
   const empty = emptySetup();
   let body = empty;
@@ -112,16 +122,32 @@ function renderSchedule() {
       const outside = ctx.ui.date < s.semStart || ctx.ui.date > s.semEnd;
       body = holidayCard(ctx.ui.date) || emptyCard('inbox', 'No classes this day', outside ? 'This date is outside your semester.' : 'Nothing scheduled in your timetable.');
     } else {
-      body = holidayCard(ctx.ui.date) + `<ol style="list-style:none;margin:0;padding:0">` + list.map((i) => i.free ? `<li>${freeCard(i)}</li>` : `
-        <li class="card"><div class="cls">
+      const { states, next, now } = liveStates(list);
+      body = holidayCard(ctx.ui.date) + `<ol style="list-style:none;margin:0;padding:0">` + list.map((i, k) => {
+        const st = states[k];
+        if (i.free) return `<li>${freeCard(i, st === 'over' ? 'over' : '')}</li>`;
+        const live = isLiveClass(i);
+        let chip = statusChip(i.status);
+        if (!i.status && live) {
+          if (st === 'now') chip = `<span class="chip live">Now · ends ${inWords(minutesBetween(now, i.end))}</span>`;
+          else if (k === next) chip = `<span class="chip type">Next · ${inWords(minutesBetween(now, i.start))}</span>`;
+          else if (st === 'over') chip = '<span class="chip none">Over</span>';
+        }
+        const name = esc(subjectName(i.subjectId));
+        const quick = st === 'over' && live && !i.status
+          ? `<div class="quick" role="group" aria-label="Mark ${name}"><button type="button" data-act="mark" data-date="${i.date}" data-slot="${esc(i.slotId)}" data-st="A" aria-label="${name} ${fmtTime(i.start)}: Attended">${icon('check', { size: 16 })}Attended</button><button type="button" data-act="mark" data-date="${i.date}" data-slot="${esc(i.slotId)}" data-st="M" aria-label="${name} ${fmtTime(i.start)}: Missed">${icon('x', { size: 16 })}Missed</button></div>` : '';
+        return `
+        <li class="card ${st === 'over' ? 'over' : ''} ${st === 'now' && live ? 'now' : ''}"><div class="cls">
           <div class="when">${fmtTime(i.start).replace(' ', '&nbsp;')}<small>${fmtTime(i.end).replace(' ', '&nbsp;')}</small></div>
           <div class="body ${i.type === 'lab' ? 'lab' : ''}">
-            <div class="row-top"><div class="subj">${esc(subjectName(i.subjectId))}</div>${statusChip(i.status)}</div>
+            <div class="row-top"><div class="subj">${name}</div>${chip}</div>
             <div class="meta">${i.room ? `<span>${icon('pin', { size: 14 })}${esc(i.room)}</span>` : ''}<span class="chip type">${esc(i.type)}</span>${i.extra ? '<span class="chip none">One-off</span>' : ''}</div>
-            ${ctx.ui.date >= t && !i.status ? `<button type="button" class="skipbtn" data-act="skip" data-date="${i.date}" data-slot="${esc(i.slotId)}" aria-label="Can I skip ${esc(subjectName(i.subjectId))} at ${fmtTime(i.start)}?">${icon('zap', { size: 16 })}Can I skip this?</button>` : ''}
-            ${swapBtn(i, 'skipbtn')}
-          </div></div></li>`).join('') + '</ol>'
-        + (ctx.ui.date >= t && list.some((i) => !i.free && i.status === null) ? `<div class="actions"><button type="button" data-act="plan-day" data-date="${ctx.ui.date}">${icon('zap', { size: 18 })}Plan this day off</button></div>` : '');
+            ${quick}
+            ${st !== 'over' && !i.status ? `<button type="button" class="skipbtn" data-act="skip" data-date="${i.date}" data-slot="${esc(i.slotId)}" aria-label="Can I skip ${name} at ${fmtTime(i.start)}?">${icon('zap', { size: 16 })}Can I skip this?</button>` : ''}
+            ${st !== 'over' ? swapBtn(i, 'skipbtn') : ''}
+          </div></div></li>`;
+      }).join('') + '</ol>'
+        + (ctx.ui.date >= t && list.some((i, k) => isLiveClass(i) && i.status === null && states[k] !== 'over') ? `<div class="actions"><button type="button" data-act="plan-day" data-date="${ctx.ui.date}">${icon('zap', { size: 18 })}Plan this day off</button></div>` : '');
     }
   }
   panels[0].innerHTML = dayNav('Schedule') + remindBanner() + backupBanner() + body;
@@ -146,7 +172,7 @@ function renderAttendance() {
       const btn = (code, text, ic) => `<button type="button" data-act="mark" data-fk="m:${i.slotId}:${code}" data-date="${i.date}" data-slot="${esc(i.slotId)}" data-st="${code}"
         aria-pressed="${(i.status ?? 'N') === code}" aria-label="${esc(name)} ${fmtTime(i.start)}: ${text}">${icon(ic, { size: 20 })}${text}</button>`;
       return `<div class="card" role="group" aria-label="${esc(name)}, ${fmtTime(i.start)} to ${fmtTime(i.end)}">
-        <div class="row-top"><div><div class="time">${fmtTime(i.start)} – ${fmtTime(i.end)}${i.extra ? ' · One-off' : ''}</div><div class="subj">${esc(name)}</div></div>
+        <div class="row-top"><div><div class="time">${fmtTime(i.start)} – ${fmtTime(i.end)}${i.extra ? ' · One-off' : ''}${(() => { const st = timeState(i.date, i.start, i.end, todayISO(), nowHHMM()); return st === 'now' ? ' · Now' : st === 'over' && i.date === todayISO() ? ' · Over' : ''; })()}</div><div class="subj">${esc(name)}</div></div>
         <span class="chip ${statusOf(st.attended, st.held, thr)}">${fmtPct(percent(st.attended, st.held))}</span></div>
         ${locked ? '<p class="hint">Holiday, so nothing to mark.</p>' : `<div class="seg four">${btn('A', 'Attended', 'check')}${btn('M', 'Missed', 'x')}${btn('C', 'No class', 'minus')}${btn('N', 'Not yet', 'clock')}</div>`}
         <div class="meta" style="margin-top:8px"><span>Total so far: ${st.attended} of ${st.held} classes</span>${swapBtn(i, 'ghost')}
@@ -217,9 +243,20 @@ function renderStats() {
 }
 
 const TITLES = ['Schedule', 'Attendance', 'Subjects'];
+function liveSubtitle() {
+  if (ctx.ui.date !== todayISO()) return formatLong(ctx.ui.date);
+  const list = dayInstances().filter(isLiveClass);
+  if (!list.length) return formatLong(ctx.ui.date);
+  const n = nowHHMM();
+  const cur = list.find((i) => timeState(i.date, i.start, i.end, todayISO(), n) === 'now');
+  if (cur) return `Now: ${subjectName(cur.subjectId)}, until ${fmtTime(cur.end)}`;
+  const nxt = list.find((i) => timeState(i.date, i.start, i.end, todayISO(), n) === 'later');
+  if (nxt) return `Next: ${subjectName(nxt.subjectId)} at ${fmtTime(nxt.start)}, ${inWords(minutesBetween(n, nxt.start))}`;
+  return 'Classes are over for today';
+}
 function paintChrome() {
   $('#topTitle').textContent = TITLES[current];
-  $('#topSub').textContent = current === 2 ? `${store.state.subjects.length} subject${store.state.subjects.length === 1 ? '' : 's'}` : formatLong(ctx.ui.date);
+  $('#topSub').textContent = current === 2 ? `${store.state.subjects.length} subject${store.state.subjects.length === 1 ? '' : 's'}` : liveSubtitle();
 }
 function render() {
   const active = document.activeElement?.dataset?.fk;
@@ -343,6 +380,14 @@ ctx.goTo = (i) => goTo(i);
 ctx.vault = createVault();
 initProfileSheet(ctx.vault, lockNow);
 initSheets();
+let lastMinute = '';
+setInterval(() => {
+  const sig = todayISO() + nowHHMM();
+  if (sig === lastMinute || document.visibilityState !== 'visible' || document.body.classList.contains('locked')) return;
+  lastMinute = sig;
+  render(); // keeps Now / Next / Over current
+}, 15000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !document.body.classList.contains('locked')) render(); });
 function wipeEverything() {
   ctx.vault.erase();
   for (const k of Object.keys(localStorage)) if (k.startsWith('attendance-tracker/')) localStorage.removeItem(k);
