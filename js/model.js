@@ -5,13 +5,14 @@ import { validateProfile, hasProfile } from './profile.js';
 export const SCHEMA_VERSION = 1;
 export const THRESHOLDS = [65, 75, 85];
 export const TYPES = ['theory', 'lab', 'tutorial'];
+export const FREE = 'free'; // a free period (LG, LIB, ...): has a time slot but no subject and is never counted
 export const APP_ID = 'attendance-tracker';
 
 /*
  State:
  { version, settings:{threshold, semStart, semEnd},
    subjects:[{id,name}],
-   template:[{id,subjectId,day(1-7),start:'HH:MM',end,type,room}],
+   template:[{id,subjectId,day(1-7),start:'HH:MM',end,type,room, label?}],  // type 'free' = free period (subjectId '', label e.g. 'LIB')
    opening:{[subjectId]:{attended,held,asOf|null}},   // manual balances
    logs:{ 'YYYY-MM-DD|slotId': {sid, st:'A'|'M'|'C'} },  // logged classes; C = cancelled (counts as nothing)
    holidays:{date:label}, extras:[...] }
@@ -44,9 +45,10 @@ const sortInst = (a, b) =>
 /**
  * Dated class instances between from..to (inclusive); sorted by date then start.
  * Template classes are clipped to the semester; one-off extras are not.
+ * Free periods are left out unless opts.free is true (so they are never counted anywhere).
  * status: 'A' | 'M' | 'C' (cancelled) | 'H' (holiday, derived) | null (not marked)
  */
-export function instancesBetween(state, from, to) {
+export function instancesBetween(state, from, to, opts = {}) {
   const { semStart, semEnd } = state.settings;
   const hol = state.holidays || {};
   const out = [];
@@ -62,6 +64,10 @@ export function instancesBetween(state, from, to) {
       }
       for (const date of eachDate(lo, hi)) {
         for (const s of byDay.get(weekday(date)) || []) {
+          if (s.type === FREE) {
+            if (opts.free) out.push({ date, slotId: s.id, subjectId: '', start: s.start, end: s.end, room: '', type: FREE, label: s.label || 'Free', status: null, extra: false, free: true });
+            continue;
+          }
           out.push({ date, slotId: s.id, subjectId: s.subjectId, start: s.start, end: s.end, room: s.room, type: s.type, status: statusOf(date, s.id), extra: false });
         }
       }
@@ -169,11 +175,13 @@ export function validateBackup(raw) {
     if (!t || typeof t.id !== 'string') { errors.push(`${n}: missing id.`); return; }
     if (slotIds.has(t.id)) errors.push(`${n}: duplicate id.`);
     slotIds.add(t.id);
-    if (!ids.has(t.subjectId)) errors.push(`${n}: refers to an unknown subject.`);
+    const free = t.type === FREE;
+    if (!free && !ids.has(t.subjectId)) errors.push(`${n}: refers to an unknown subject.`);
     if (!Number.isInteger(t.day) || t.day < 1 || t.day > 7) errors.push(`${n}: day must be 1-7.`);
     if (!TIME_RE.test(t.start || '') || !TIME_RE.test(t.end || '')) errors.push(`${n}: times must be HH:MM.`);
     else if (t.start >= t.end) errors.push(`${n}: start must be before end.`);
-    if (!TYPES.includes(t.type)) errors.push(`${n}: type must be theory, lab or tutorial.`);
+    if (!free && !TYPES.includes(t.type)) errors.push(`${n}: type must be theory, lab, tutorial or free.`);
+    if (free && t.label != null && (typeof t.label !== 'string' || t.label.length > 30)) errors.push(`${n}: free period label is too long.`);
     if (typeof t.room !== 'string') errors.push(`${n}: room must be text.`);
   });
 
@@ -214,7 +222,7 @@ export function validateBackup(raw) {
     version: SCHEMA_VERSION,
     settings: { threshold: st.threshold, semStart: st.semStart, semEnd: st.semEnd, eligibleAt: st.eligibleAt ?? null, lastBackup: st.lastBackup ?? null, backupSnooze: st.backupSnooze ?? null },
     subjects: d.subjects.map((s) => ({ id: s.id, name: s.name.trim() })),
-    template: d.template.map((t) => ({ id: t.id, subjectId: t.subjectId, day: t.day, start: t.start, end: t.end, type: t.type, room: t.room })),
+    template: d.template.map((t) => (t.type === FREE ? { id: t.id, subjectId: '', day: t.day, start: t.start, end: t.end, type: FREE, room: '', label: t.label || 'Free' } : { id: t.id, subjectId: t.subjectId, day: t.day, start: t.start, end: t.end, type: t.type, room: t.room })),
     opening: Object.fromEntries(Object.entries(d.opening).map(([k, o]) => [k, { attended: o.attended, held: o.held, asOf: o.asOf || null }])),
     logs: Object.fromEntries(Object.entries(d.logs).map(([k, v]) => [k, { sid: v.sid, st: v.st }])),
     holidays: Object.fromEntries(Object.entries(hol).map(([k, v]) => [k, v])),
@@ -288,3 +296,27 @@ export function skipDayPlan(state, date, threshold = state.settings.threshold) {
   });
   return { items, allOk: items.every((i) => i.ok), empty: items.length === 0 };
 }
+
+// ---------- swap / move ----------
+
+/** Put one class at a new time on its date, inside `d` (a draft). Template classes are cancelled for the day and
+ *  re-created as a one-off at the new time; one-off classes are simply moved. */
+export function relocateClass(d, inst, start, end, room = inst.room) {
+  if (inst.extra) {
+    const e = d.extras.find((x) => x.id === inst.slotId);
+    if (e) { e.start = start; e.end = end; e.room = room; }
+    return;
+  }
+  d.logs[logKey(inst.date, inst.slotId)] = { sid: inst.subjectId, st: 'C' };
+  d.extras.push({ id: `x${newId()}`, date: inst.date, subjectId: inst.subjectId, start, end, type: inst.type, room });
+}
+
+/** Swap the times of two classes on the same day. */
+export function swapClasses(d, a, b) {
+  const [as, ae, bs, be] = [a.start, a.end, b.start, b.end];
+  relocateClass(d, a, bs, be); // each class keeps its own room
+  relocateClass(d, b, as, ae);
+}
+
+/** Classes that can be swapped or moved: not holidays, cancelled or already marked. */
+export const canRelocate = (inst) => !inst.free && inst.status === null;

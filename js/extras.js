@@ -7,8 +7,8 @@ import { TYPES, findSubject, newId } from './model.js';
 
 let draft = null;
 
-export function openExtra(date) {
-  draft = { date, subject: '', start: '14:00', end: '15:00', type: 'theory', room: '', errors: [] };
+export function openExtra(date, pre = {}) {
+  draft = { date, subject: '', start: pre.start || '14:00', end: pre.end || '15:00', type: 'theory', room: '', errors: [] };
   draw();
 }
 

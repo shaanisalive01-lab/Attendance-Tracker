@@ -20,7 +20,7 @@ export function openTimetable(back = null) {
   const name = (id) => s.subjects.find((x) => x.id === id)?.name ?? '';
   draft = {
     semStart: s.settings.semStart || '', semEnd: s.settings.semEnd || '',
-    rows: s.template.map((t) => ({ subject: name(t.subjectId), day: t.day, start: t.start, end: t.end, type: t.type, room: t.room, low: false, flags: [] })),
+    rows: s.template.map((t) => ({ subject: t.type === 'free' ? (t.label || 'Free') : name(t.subjectId), day: t.day, start: t.start, end: t.end, type: t.type, room: t.room, low: false, flags: [] })),
     errors: [], info: [], progress: null, splitLabs: false, pasteText: '',
   };
   draw();
@@ -31,14 +31,14 @@ const opt = (v, cur, label) => `<option value="${v}" ${String(v) === String(cur)
 function rowHtml(r, i) {
   return `<div class="card ttrow ${r.low ? 'low' : ''}" id="row-${i}">
     ${r.low ? `<div class="lowtag">${icon('alert', { size: 16 })}Check this row: ${esc(r.flags.join(', ') || 'low confidence')}</div>` : ''}
-    <div class="field"><label for="f-s-${i}">Subject</label><input id="f-s-${i}" list="subjList" data-sin="f:${i}:subject" value="${esc(r.subject)}" autocomplete="off"></div>
+    <div class="field"><label for="f-s-${i}">${r.type === 'free' ? 'Label (for example LIB)' : 'Subject'}</label><input id="f-s-${i}" list="subjList" data-sin="f:${i}:subject" value="${esc(r.subject)}" autocomplete="off"></div>
     <div class="grid3">
       <div class="field"><label for="f-d-${i}">Day</label><select id="f-d-${i}" data-sin="f:${i}:day">${DAY_NAMES.slice(1).map((n, k) => opt(k + 1, r.day, n.slice(0, 3))).join('')}</select></div>
       <div class="field"><label for="f-a-${i}">Start</label><input id="f-a-${i}" type="time" data-sin="f:${i}:start" value="${esc(r.start)}"></div>
       <div class="field"><label for="f-e-${i}">End</label><input id="f-e-${i}" type="time" data-sin="f:${i}:end" value="${esc(r.end)}"></div>
     </div>
     <div class="grid2">
-      <div class="field"><label for="f-t-${i}">Type</label><select id="f-t-${i}" data-sin="f:${i}:type">${TYPES.map((t) => opt(t, r.type, t[0].toUpperCase() + t.slice(1))).join('')}</select></div>
+      <div class="field"><label for="f-t-${i}">Type</label><select id="f-t-${i}" data-sin="f:${i}:type">${[...TYPES, 'free'].map((t) => opt(t, r.type, t === 'free' ? 'Free period' : t[0].toUpperCase() + t.slice(1))).join('')}</select></div>
       <div class="field"><label for="f-r-${i}">Room (optional)</label><input id="f-r-${i}" data-sin="f:${i}:room" value="${esc(r.room)}" autocomplete="off"></div>
     </div>
     <button type="button" class="danger" data-sact="del" data-i="${i}" aria-label="Delete row ${i + 1}: ${esc(r.subject || 'untitled')}">Delete row</button></div>`;
@@ -57,7 +57,7 @@ function draw(keepScroll = false) {
       <div class="grid2"><div class="field"><label for="semS">Start date</label><input id="semS" type="date" data-sin="sem:start" value="${esc(draft.semStart)}"></div>
       <div class="field"><label for="semE">End date</label><input id="semE" type="date" data-sin="sem:end" value="${esc(draft.semEnd)}"></div></div></div>
     <div class="card"><h3>Paste from Excel or Google Sheets</h3>
-      <p class="hint" style="margin-top:0">The most reliable way. Days go down the first column, time ranges like <strong>09:00-09:55</strong> across the first row, one subject per cell. Put <strong>[2]</strong> after a subject that covers two periods (for example <em>Chem Lab [2]</em>). <a href="templates/timetable-template.csv" download>Download a blank template</a>, fill it in, then select the cells, copy, and paste below.</p>
+      <p class="hint" style="margin-top:0">Select your table in <strong>Word or Excel</strong>, copy it, and paste it here. Days go in the first column and time ranges across the first row, with <strong>each time range on one line</strong> like <strong>09:00-09:55</strong> (or <strong>09.00 AM to 09.55 AM</strong>). Tea and lunch columns are skipped. <strong>LG</strong>, <strong>LIB</strong> and <strong>Free</strong> become free periods. Put <strong>[2]</strong> after a subject that covers two periods, for example <em>Chem Lab [2]</em>.</p>
       <label for="pasteBox">Copied timetable</label>
       <textarea id="pasteBox" class="area" rows="5" spellcheck="false" autocapitalize="off" data-sin="pastetext" placeholder="Paste here">${esc(draft.pasteText)}</textarea>
       <div class="actions"><button type="button" class="primary" data-sact="paste">Add classes from paste</button></div></div>
@@ -134,7 +134,7 @@ function validate() {
   const T = /^([01]\d|2[0-3]):[0-5]\d$/;
   draft.rows.forEach((r, i) => {
     const n = `Row ${i + 1}${r.subject ? ` (${cleanName(r.subject)})` : ''}`;
-    if (!cleanName(r.subject)) errs.push(`${n}: enter a subject name.`);
+    if (r.type !== 'free' && !cleanName(r.subject)) errs.push(`${n}: enter a subject name.`);
     if (!T.test(r.start) || !T.test(r.end)) errs.push(`${n}: enter valid start and end times.`);
     else if (r.start >= r.end) errs.push(`${n}: start time must be before end time.`);
   });
@@ -148,6 +148,7 @@ function save() {
   ctx.store.commit('Timetable saved', (d) => {
     d.settings.semStart = draft.semStart; d.settings.semEnd = draft.semEnd;
     const slots = rows.map((r) => {
+      if (r.type === 'free') return { subjectId: '', day: r.day, start: r.start, end: r.end, type: 'free', room: '', label: (cleanName(r.subject) || 'Free').slice(0, 30) };
       let name = cleanName(r.subject);
       if (draft.splitLabs && r.type === 'lab' && !/\blab(oratory)?\b/i.test(name)) name += ' Lab';
       let sub = findSubject(d, name);

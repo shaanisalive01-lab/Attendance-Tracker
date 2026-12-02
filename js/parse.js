@@ -93,8 +93,12 @@ function wordsInSpan(line, from, len) {
 
 const meanConf = (ws) => (ws.length ? ws.reduce((s, w) => s + (w.conf ?? 100), 0) / ws.length : 0);
 
+/** LG / LIB / Free / Library cells are free periods: they take a slot but are not classes. */
+export const isFreeText = (t) => /^(lg|lib|free(\s+period)?|library)$/i.test(String(t).replace(/[^A-Za-z ]/g, '').trim());
+
 /** Split a cell's text into subject / type / room. */
 export function parseCell(raw) {
+  if (isFreeText(raw)) return { subject: String(raw).replace(/[^A-Za-z ]/g, '').trim().toUpperCase(), type: 'free', room: '' };
   let text = raw.replace(/[|_\[\]{}¦]+/g, ' ').replace(/\s+/g, ' ').trim();
   let room = '';
   const rm = text.match(/\b(?:room|rm)\.?\s*[:\-]?\s*([A-Za-z]{0,3}-?\d{1,4}[A-Za-z]?)\b/i) || text.match(/\(([^)]*\d[^)]*)\)/);

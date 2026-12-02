@@ -50,7 +50,9 @@ Swiping: the three main panels swipe sideways. Because that would clash with swi
 ## Added features
 
 - **No class / holidays**: on the Attendance panel, mark a single class “No class” (counts as nothing) or the whole day as a holiday. Holiday and cancelled classes are skipped in all projections.
-- **Extra classes and swaps**: “Add a class on this day” creates a one-off class that is tracked like any other. For a swap, mark the normal class “No class” and add the replacement.
+- **Free periods**: cells such as LG, LIB, Free or Library become free periods. They are never counted, they show as empty slots, and “Add a class here” puts a one-off class into one.
+- **Swap or move**: on a class, “Swap or move” swaps it with another class that day, moves it into a free period, or moves it to another time. Only that day changes; the old time shows “No class” (with a Restore button) and the class reappears as a one-off. One Undo reverses it.
+- **Extra classes**: “Add a class on this day” creates a one-off class that is tracked like any other.
 - **Calendar** (Menu): month grid coloured by attended, mixed, missed, holiday; tap a day to open it.
 - **Trend and forecast** (Subjects): a sparkline per subject with your target as a dashed line, plus a date forecast: when you'd fall below the target if you skipped everything from now, or when you'd be back at it if you attended everything.
 - **Plan a day off** (Menu, or the button under a future day's classes): which subjects stay above the target if you skip every class that day.

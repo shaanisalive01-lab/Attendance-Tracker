@@ -184,3 +184,83 @@ test('meets uses integer maths', () => {
   assert.equal(meets(29, 40, 75), false);
   assert.equal(meets(0, 0, 75), false);
 });
+
+import { relocateClass, swapClasses, canRelocate } from '../js/model.js';
+import { parsePastedGrid } from '../js/paste.js';
+import { parseCell, isFreeText } from '../js/parse.js';
+
+function withFree() {
+  const s = sample();
+  s.template = assignSlotIds([
+    { subjectId: 'm', day: 1, start: '09:00', end: '10:00', type: 'theory', room: '101' },
+    { subjectId: '', day: 1, start: '10:00', end: '11:00', type: 'free', room: '', label: 'LIB' },
+    { subjectId: 'p', day: 1, start: '11:00', end: '12:00', type: 'lab', room: 'L2' },
+  ]);
+  return s;
+}
+
+test('free periods are never counted: hidden by default, shown only on request', () => {
+  const s = withFree();
+  assert.equal(instancesBetween(s, '2026-08-03', '2026-08-03').length, 2);
+  const all = instancesBetween(s, '2026-08-03', '2026-08-03', { free: true });
+  assert.deepEqual(all.map((i) => i.start + (i.free ? ' free' : '')), ['09:00', '10:00 free', '11:00']);
+  assert.equal(all[1].label, 'LIB');
+  assert.equal(upcomingCounts(s, '2026-08-03').m, 2);
+  assert.equal(skipDayPlan(s, '2026-08-03').items.length, 2); // Maths + Physics only
+});
+
+test('free periods survive backup validation and round-trip', () => {
+  const s = withFree();
+  const r = validateBackup(makeBackup(s));
+  assert.ok(r.ok, r.errors.join(';'));
+  assert.deepEqual(r.state.template[1], { id: 'd1_1000', subjectId: '', day: 1, start: '10:00', end: '11:00', type: 'free', room: '', label: 'LIB' });
+  const bad = JSON.parse(JSON.stringify(makeBackup(s)));
+  bad.data.template[0].subjectId = 'nope';
+  assert.ok(validateBackup(bad).errors.some((e) => /unknown subject/.test(e)));
+});
+
+test('LG, LIB, Free and Library cells become free periods', () => {
+  for (const t of ['LG', 'lib', 'LIB.', 'Free', 'Free period', 'Library']) assert.equal(isFreeText(t), true, t);
+  assert.equal(parseCell('LIB').type, 'free');
+  assert.equal(isFreeText('Library Science'), false);
+  assert.equal(isFreeText('LAB'), false);
+  const r = parsePastedGrid('Day\t09:00-09:55\t09:55-10:50\nMonday\tMaths\tLIB\nTuesday\tLG\tPhysics');
+  assert.deepEqual(r.rows.map((x) => [x.day, x.start, x.type]), [[1, '09:00', 'theory'], [1, '09:55', 'free'], [2, '09:00', 'free'], [2, '09:55', 'theory']]);
+});
+
+test('swap two classes for one day: originals cancelled, replacements at each other\'s times', () => {
+  const s = withFree();
+  const [a, b] = instancesBetween(s, '2026-08-03', '2026-08-03');
+  assert.ok(canRelocate(a));
+  const draft = JSON.parse(JSON.stringify(s));
+  swapClasses(draft, a, b);
+  assert.equal(draft.logs[logKey('2026-08-03', a.slotId)].st, 'C');
+  assert.equal(draft.logs[logKey('2026-08-03', b.slotId)].st, 'C');
+  const after = instancesBetween(draft, '2026-08-03', '2026-08-03').filter((i) => i.status === null);
+  assert.deepEqual(after.map((i) => [i.start, i.end, i.subjectId, i.room]), [['09:00', '10:00', 'p', 'L2'], ['11:00', '12:00', 'm', '101']]);
+  // the next week is untouched
+  assert.equal(instancesBetween(draft, '2026-08-10', '2026-08-10').filter((i) => i.status === null).length, 2);
+  // totals unchanged (cancelled counts as nothing, replacements are unmarked)
+  assert.deepEqual(Object.values(computeStats(draft)).map((x) => x.held), [0, 0]);
+});
+
+test('move a class into a free period; moving a one-off just changes its time', () => {
+  const s = withFree();
+  const [m, free] = instancesBetween(s, '2026-08-03', '2026-08-03', { free: true });
+  const d = JSON.parse(JSON.stringify(s));
+  relocateClass(d, m, free.start, free.end);
+  const day = instancesBetween(d, '2026-08-03', '2026-08-03').filter((i) => i.status === null);
+  assert.deepEqual(day.map((i) => [i.start, i.subjectId, i.extra]), [['10:00', 'm', true], ['11:00', 'p', false]]);
+  const moved = day[0];
+  relocateClass(d, moved, '14:00', '15:00');
+  assert.equal(d.extras.length, 1, 'one-off moved in place, not duplicated');
+  assert.equal(d.extras[0].start, '14:00');
+});
+
+test('marked, holiday and cancelled classes cannot be swapped', () => {
+  assert.equal(canRelocate({ status: 'A' }), false);
+  assert.equal(canRelocate({ status: 'H' }), false);
+  assert.equal(canRelocate({ status: 'C' }), false);
+  assert.equal(canRelocate({ status: null, free: true }), false);
+  assert.equal(canRelocate({ status: null }), true);
+});
