@@ -195,3 +195,54 @@ test('levelWords straightens a tilted line', () => {
   const [a, b] = levelWords(w, 0.1);
   assert.ok(Math.abs((a.y0 + a.y1) / 2 - (b.y0 + b.y1) / 2) < 6);
 });
+
+import { joinFragments } from '../js/parse.js';
+
+// Mimics a Google Docs / Word table exported to PDF: narrow cells wrap mid-word ("1BCH" / "EM10" / "2"),
+// stacked header times wrap too ("10:5" / "0"), and a legend table sits underneath.
+function pdfLike() {
+  const W = [];
+  const H = 28, LINE = 31;
+  const put = (text, x, line, base) => { const y = base + line * LINE; W.push({ text, x0: x, x1: x + text.length * 9 + 30, y0: y, y1: y + H, conf: 100 }); };
+  const colX = [399, 504, 613, 705, 833, 915, 1065];
+  const head = [['9:00', 'AM', 'TO', '9:55', 'AM'], ['9:55', 'AM', 'TO', '10:50', 'AM'], ['10:5', '0 AM', 'TO', '11:0', '0 AM'], ['11:00', 'AM', 'TO', '11:55', 'AM'],
+    ['11:5', '5 AM', 'TO', '12:4', '0 PM'], ['12:40 PM', 'TO', '1:35', 'PM'], ['1:35', 'PM', 'TO', '2:30', 'PM']];
+  put('TIME', 193, 0, 230);
+  head.forEach((lines, c) => lines.forEach((t, k) => t.split(' ').forEach((tok, j) => put(tok, colX[c] + j * 32, k, 230))));
+  const day = (name, base, cells) => { put(name, 193, 0, base); cells.forEach((lines, c) => (lines || []).forEach((t, k) => put(t, colX[c], k, base))); };
+  day('MONDAY', 480, [['1BCH', 'EM10', '2'], ['ETC'], null, ['1BICO1', '07'], null, ['ESC1'], ['FORU', 'M']]);
+  day('TUESDAY', 603, [['ETC'], ['1BCH', 'EM10', '2'], null, ['1BMAT', 'M101'], null, ['LG'], ['CHEM', 'LAB']]);
+  day('WEDNESDAY', 726, [['1BEN', 'GL10', '6'], ['PLC'], null, ['LG'], null, ['CHEM', 'LAB'], ['CHEM', 'LAB']]);
+  day('FRIDAY', 849, [['1BMA', 'TM10', '1'], ['PLC'], null, ['LIB'], null, ['ESC1'], ['1BMAT', 'M101', '(T)']]);
+  // legend table below the grid
+  put('COURSE', 388, 0, 1100); put('1BMATM101', 583, 1, 1100); put('Differential', 778, 1, 1100);
+  return W;
+}
+
+test('PDF tables: wrapped cells rebuilt, stacked header times read, legend ignored, same-name periods joined', () => {
+  const res = parseTimetable(pdfLike(), { source: 'pdf-text' });
+  assert.equal(res.layout, 'pdf-grid');
+  const at = (d, s) => res.rows.find((r) => r.day === d && r.start === s);
+  assert.equal(at(1, '09:00').subject, '1BCHEM102');
+  assert.equal(at(1, '11:00').subject, '1BICO107');
+  assert.equal(at(1, '13:35').subject, 'FORUM');
+  assert.equal(at(2, '11:00').subject, '1BMATM101');
+  assert.equal(at(2, '12:40').type, 'free');
+  assert.deepEqual([at(2, '13:35').subject, at(2, '13:35').type], ['CHEM LAB', 'lab']);
+  assert.equal(at(3, '09:00').subject, '1BENGL106');
+  const lab = at(3, '12:40');
+  assert.deepEqual([lab.subject, lab.end, lab.low], ['CHEM LAB', '14:30', true], 'two identical periods become one flagged session');
+  assert.equal(at(5, '09:00').subject, '1BMATM101');
+  assert.equal(at(5, '13:35').subject, '1BMATM101 (T)');
+  assert.equal(at(5, '13:35').type, 'tutorial');
+  assert.equal(res.rows.some((r) => /Differential|COURSE/.test(r.subject)), false);
+  assert.equal(res.rows.some((r) => r.start === '10:50' || r.start === '11:55'), false, 'break columns have no classes');
+});
+
+test('joinFragments glues mid-word breaks but keeps real word gaps', () => {
+  assert.equal(joinFragments(['1BCH', 'EM10', '2']), '1BCHEM102');
+  assert.equal(joinFragments(['1BMAT', 'M101', '(T)']), '1BMATM101 (T)');
+  assert.equal(joinFragments(['FORU', 'M']), 'FORUM');
+  assert.equal(joinFragments(['CHEM', 'LAB']), 'CHEM LAB');
+  assert.equal(joinFragments(['10:5', '0 AM', 'TO', '11:0', '0 AM']), '10:50 AM TO 11:00 AM');
+});

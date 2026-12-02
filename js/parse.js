@@ -103,7 +103,7 @@ export function parseCell(raw) {
   let room = '';
   const rm = text.match(/\b(?:room|rm)\.?\s*[:\-]?\s*([A-Za-z]{0,3}-?\d{1,4}[A-Za-z]?)\b/i) || text.match(/\(([^)]*\d[^)]*)\)/);
   if (rm) { room = rm[1].trim(); text = text.replace(rm[0], ' ').replace(/\(\s*\)/g, ' ').replace(/\s+/g, ' ').trim(); }
-  const type = /\b(lab|laboratory|practical)\b/i.test(text) ? 'lab' : /\b(tutorial|tut)\b/i.test(text) ? 'tutorial' : 'theory';
+  const type = /\b(lab|laboratory|practical)\b/i.test(text) ? 'lab' : /\b(tutorial|tut)\b|\(T\)\s*$/i.test(text) ? 'tutorial' : 'theory';
   text = text.replace(/^[\s\-–:,"“”'‘’`]+|[\s\-–:,"“”'‘’`]+$/g, '');
   return { subject: text, type, room };
 }
@@ -234,13 +234,17 @@ export function parseTimetable(words, opts = {}) {
   const clean = levelWords(words.filter((w) => w && typeof w.text === 'string' && w.text.trim()), opts.tilt || 0);
   const lines = toLines(clean);
   const warnings = [];
-  const res = stackedGrid(clean) || gridCols(clean, lines) || gridRows(clean, lines) || listLayout(lines);
+  const res = (opts.source === 'pdf-text' ? pdfGrid(clean) : null) || stackedGrid(clean) || gridCols(clean, lines) || gridRows(clean, lines) || listLayout(lines);
   if (!res || !res.rows.length) {
     return { layout: 'none', rows: [], warnings: ['Could not recognise a timetable layout. Add rows manually, or retake the photo straight-on with good light.'] };
   }
   res.rows.sort((a, b) => a.day - b.day || (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
-  if (res.rows.some((r) => r.low)) warnings.push('Some rows have low OCR confidence (highlighted). Check them against your timetable.');
-  warnings.push('Merged cells (a lab spanning two periods) appear once, in the first period. Adjust the end time if needed.');
+  if (res.layout === 'pdf-grid') {
+    if (res.rows.some((r) => r.low)) warnings.push('Highlighted rows: periods with the same name next to each other (usually labs) were joined into one session. Split them if each period counts separately.');
+  } else {
+    if (res.rows.some((r) => r.low)) warnings.push('Some rows have low OCR confidence (highlighted). Check them against your timetable.');
+    warnings.push('Merged cells (a lab spanning two periods) appear once, in the first period. Adjust the end time if needed.');
+  }
   return { layout: res.layout, rows: res.rows, warnings, columns: res.columns, unplaced: res.unplaced || [] };
 }
 
@@ -443,3 +447,85 @@ function stackedGrid(words) {
 
 /** True for labels like "Tea Break", "LUNCH", "Short break" that are not classes. */
 export const isBreakText = (t) => { const x = String(t).replace(/[|_\s]+/g, ' ').trim(); return BREAK_RE.test(x) || BREAKISH.test(x); };
+
+// =====================================================================================
+// PDF text layer (exact positions, no OCR). Word processors wrap narrow cells mid-word, so one cell such as
+// "1BCHEM102" arrives as "1BCH" / "EM10" / "2" on three lines. Rebuild each cell from its stacked pieces.
+// =====================================================================================
+
+/** Join the stacked pieces of one cell. Short trailing pieces ("0", "M", "07") continue the previous word. */
+export function joinFragments(parts) {
+  let s = '';
+  for (const t of parts) {
+    if (!s) { s = t; continue; }
+    const first = t.split(' ')[0];
+    const glue = ((/^\d{1,2}$/.test(t) || /^[A-Za-z]$/.test(t)) && /[A-Za-z0-9]$/.test(s)) || (/^\d{1,2}$/.test(first) && /[:.]\d$/.test(s));
+    s += glue ? t : ` ${t}`;
+  }
+  const compact = s.replace(/\s+/g, '');
+  const m = /^(1B[A-Z]{2,6}\d{3}[A-Za-z]?)(\(T\))?$/i.exec(compact);
+  if (m) return m[1].toUpperCase() + (m[2] ? ' (T)' : '');
+  return s.replace(/\s+/g, ' ').trim();
+}
+
+function pdfGrid(words) {
+  if (!words.length) return null;
+  const lineH = median(words.map((w) => w.y1 - w.y0)) || 10;
+  // 1. day labels: single words in the left-most column
+  const dayW = words.filter((w) => dayFromToken(w.text)).sort((a, b) => a.x0 - b.x0);
+  if (dayW.length < 2) return null;
+  const leftX = median(dayW.map((w) => w.x0));
+  const labels = dayW.filter((w) => Math.abs(w.x0 - leftX) < lineH * 2).map((w) => ({ text: w.text, y: (w.y0 + w.y1) / 2, w })).sort((a, b) => a.y - b.y);
+  if (labels.length < 2) return null;
+  const labelWords = new Set(labels.map((l) => l.w));
+  const pitch = median(labels.slice(1).map((l, i) => l.y - labels[i].y)) || lineH * 6;
+  const gridBottom = labels[labels.length - 1].y + pitch - lineH;
+  // 2. only the grid area counts, so a legend table underneath does not disturb the columns
+  const gridWords = words.filter((w) => !labelWords.has(w) && (w.y0 + w.y1) / 2 < gridBottom);
+  // 3. columns: the header row of start times gives each column's left edge exactly (PDF word widths include
+  //    trailing spaces, so gaps between words are not reliable). Fall back to clustering word starts.
+  const timeLike = (t) => /^\d{1,2}[:.]\d{0,2}$/.test(t);
+  const headWords = gridWords.filter((w) => (w.y0 + w.y1) / 2 < labels[0].y - lineH * 0.5);
+  const timeLine = toLines(headWords).find((l) => l.words.filter((w) => timeLike(w.text) && w.x0 > leftX + lineH * 3).length >= 3);
+  let colX;
+  if (timeLine) colX = timeLine.words.filter((w) => timeLike(w.text) && w.x0 > leftX + lineH * 3).map((w) => w.x0).sort((a, b) => a - b);
+  else {
+    colX = [];
+    for (const x of gridWords.filter((w) => w.x0 > leftX + lineH * 3).map((w) => w.x0).sort((a, b) => a - b)) if (!colX.length || x - colX[colX.length - 1] > lineH * 2.5) colX.push(x);
+  }
+  const colOf = (x) => { let k = -1; colX.forEach((c, i) => { if (x >= c - lineH * 0.5) k = i; }); return k; };
+  const cellText = (ws) => joinFragments(toLines(ws).map((l) => l.words.map((w) => w.text).join(' ')));
+  // 4. header: everything above the first day, per column
+  const cols = colX.map((x, i) => {
+    const r = matchRanges(cellText(headWords.filter((w) => colOf(w.x0) === i)))[0];
+    return r ? { start: r.start, end: r.end } : null;
+  });
+  if (cols.filter(Boolean).length < 2) return null;
+  // 5. cells: rows run from one day label down to the next
+  const rows = [];
+  labels.forEach((lab, r) => {
+    const lo = lab.y - lineH, hi = r + 1 < labels.length ? labels[r + 1].y - lineH : lab.y + pitch - lineH;
+    const day = dayFromToken(lab.text);
+    const cells = [];
+    cols.forEach((c, i) => {
+      if (!c) return;
+      const text = cellText(gridWords.filter((w) => { const y = (w.y0 + w.y1) / 2; return y >= lo && y < hi && colOf(w.x0) === i; }));
+      if (!text || isBreakText(text)) return;
+      cells.push({ i, text });
+    });
+    // identical text in neighbouring periods = one session spread over them (typical for labs)
+    const merged = [];
+    for (const c of cells) {
+      const prev = merged[merged.length - 1];
+      const nextValid = prev ? cols.findIndex((x, k) => k > prev.last && x) : -1;
+      if (prev && prev.text.toLowerCase() === c.text.toLowerCase() && nextValid === c.i) { prev.last = c.i; prev.n += 1; } else merged.push({ ...c, last: c.i, n: 1 });
+    }
+    for (const m of merged) {
+      const cell = parseCell(m.text);
+      if (!cell.subject) continue;
+      const flags = m.n > 1 ? [`joined ${m.n} periods with the same name into one session, split it if each period counts separately`] : [];
+      rows.push({ day, start: cols[m.i].start, end: cols[m.last].end, subject: cell.subject, type: cell.type, room: cell.room, conf: 100, low: flags.length > 0, flags });
+    }
+  });
+  return rows.length ? { layout: 'pdf-grid', rows, unplaced: [], } : null;
+}

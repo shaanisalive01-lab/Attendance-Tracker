@@ -112,7 +112,7 @@ async function scan(file) {
     setProgress('Starting…', 0.02);
     const { recognizeTimetable } = await import('./ocr.js');
     const res = await recognizeTimetable(file, setProgress);
-    const parsed = parseTimetable(res.words);
+    const parsed = parseTimetable(res.words, { source: res.source });
     draft.progress = null;
     if (!parsed.rows.length) { draft.errors = parsed.warnings; draft.info = []; }
     else {
