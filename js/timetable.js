@@ -7,6 +7,7 @@ import { DAY_NAMES } from './dates.js';
 import { isISODate, todayISO } from './dates.js';
 import { TYPES, assignSlotIds, findSubject, newId } from './model.js';
 import { parseTimetable } from './parse.js';
+import { parsePastedGrid } from './paste.js';
 
 let draft = null;
 let backTo = null;
@@ -20,7 +21,7 @@ export function openTimetable(back = null) {
   draft = {
     semStart: s.settings.semStart || '', semEnd: s.settings.semEnd || '',
     rows: s.template.map((t) => ({ subject: name(t.subjectId), day: t.day, start: t.start, end: t.end, type: t.type, room: t.room, low: false, flags: [] })),
-    errors: [], info: [], progress: null, splitLabs: false,
+    errors: [], info: [], progress: null, splitLabs: false, pasteText: '',
   };
   draw();
 }
@@ -55,6 +56,11 @@ function draw(keepScroll = false) {
     <div class="card"><h3>Semester dates</h3>
       <div class="grid2"><div class="field"><label for="semS">Start date</label><input id="semS" type="date" data-sin="sem:start" value="${esc(draft.semStart)}"></div>
       <div class="field"><label for="semE">End date</label><input id="semE" type="date" data-sin="sem:end" value="${esc(draft.semEnd)}"></div></div></div>
+    <div class="card"><h3>Paste from Excel or Google Sheets</h3>
+      <p class="hint" style="margin-top:0">The most reliable way. Days go down the first column, time ranges like <strong>09:00-09:55</strong> across the first row, one subject per cell. Put <strong>[2]</strong> after a subject that covers two periods (for example <em>Chem Lab [2]</em>). <a href="templates/timetable-template.csv" download>Download a blank template</a>, fill it in, then select the cells, copy, and paste below.</p>
+      <label for="pasteBox">Copied timetable</label>
+      <textarea id="pasteBox" class="area" rows="5" spellcheck="false" autocapitalize="off" data-sin="pastetext" placeholder="Paste here">${esc(draft.pasteText)}</textarea>
+      <div class="actions"><button type="button" class="primary" data-sact="paste">Add classes from paste</button></div></div>
     <div class="card"><h3>Read from a photo or PDF</h3>
       <p class="hint" style="margin-top:0">The image stays on this phone. The OCR engine is downloaded once (needs internet the first time).</p>
       <label for="scanFile" class="sr-only" style="position:absolute;left:-999px">Timetable photo, screenshot or PDF</label>
@@ -71,6 +77,16 @@ function draw(keepScroll = false) {
       add: () => { draft.rows.push({ subject: '', day: 1, start: '09:00', end: '10:00', type: 'theory', room: '', low: false, flags: [] }); draw(); setTimeout(() => document.getElementById(`f-s-${draft.rows.length - 1}`)?.focus(), 0); },
       del: (el) => { draft.rows.splice(Number(el.dataset.i), 1); draw(true); },
       clear: () => { if (confirm('Remove all rows from this draft? (Your saved timetable is unchanged until you press Save.)')) { draft.rows = []; draw(); } },
+      paste: () => {
+        const r = parsePastedGrid(draft.pasteText);
+        draft.errors = r.errors; draft.info = [];
+        if (!r.errors.length) {
+          draft.rows.push(...r.rows);
+          draft.info = [`Added ${r.rows.length} classes from your paste. Check the list below, then press Save.`, ...r.warnings];
+          draft.pasteText = '';
+        }
+        draw(); if (draft.errors.length) focusErrors();
+      },
       cancel: () => (backTo ? backTo() : ctx.closeSheet()),
       save,
     },
@@ -82,6 +98,7 @@ function draw(keepScroll = false) {
         if (r.low) { r.low = false; r.flags = []; document.getElementById(`row-${i}`)?.classList.remove('low'); document.querySelector(`#row-${i} .lowtag`)?.remove(); }
       },
       sem: (el) => { draft[el.dataset.sin.split(':')[1] === 'start' ? 'semStart' : 'semEnd'] = el.value; },
+      pastetext: (el) => { draft.pasteText = el.value; },
       split: (el) => { draft.splitLabs = el.checked; },
       scan: (el) => { const f = el.files?.[0]; if (f) scan(f); },
     },

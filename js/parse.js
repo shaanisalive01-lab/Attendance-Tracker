@@ -40,7 +40,7 @@ export function toHHMM(h, m, ampm) {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
-function matchRanges(text) {
+export function matchRanges(text) {
   const out = [];
   for (const m of text.matchAll(new RegExp(RANGE_SRC, 'gi'))) {
     const start = toHHMM(m[1], m[2], m[3]);
@@ -436,3 +436,6 @@ function stackedGrid(words) {
   }
   return { layout: 'grid-stacked', rows, columns: cols, unplaced };
 }
+
+/** True for labels like "Tea Break", "LUNCH", "Short break" that are not classes. */
+export const isBreakText = (t) => { const x = String(t).replace(/[|_\s]+/g, ' ').trim(); return BREAK_RE.test(x) || BREAKISH.test(x); };

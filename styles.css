@@ -209,3 +209,6 @@ body.locked > :not(#lock) { display: none !important; }
 .idcard .avatar { width: 44px; height: 44px; border-radius: 50%; background: var(--primary-soft); color: var(--primary); display: grid; place-items: center; font-weight: 600; flex: none; }
 .checkrow { display: flex; gap: 10px; align-items: flex-start; min-height: 48px; font-weight: 500; }
 .checkrow input { width: 24px; min-height: 24px; margin-top: 2px; flex: none; }
+
+.area { width: 100%; border-radius: var(--r-md); border: 1.5px solid var(--line); background: var(--surface); color: var(--text); padding: 10px; font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace; }
+a { color: var(--primary); }
