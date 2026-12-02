@@ -1,16 +1,19 @@
-// Add previous attendance: (a) per-subject opening balance, (b) bulk marking by date range.
+// Add previous attendance: from a college report, per-subject opening balance, or bulk marking by date range.
 import { ctx, esc } from './ctx.js';
 import { showSheet, errorBox, focusErrors } from './sheet-core.js';
 import { addDays, formatLong, fmtTime, isISODate, todayISO, eachDate } from './dates.js';
 import { computeStats, findSubject, instancesBetween, logKey, newId } from './model.js';
+import { createReportTab } from './report-tab.js';
 
-let tab = 'totals';
+let tab = 'report';
+let report = null;
 let backTo = null;
 let totals = null;   // {errors, vals:{sid:{a,h,asOf}}}
 let range = null;    // {from,to,errors,insts:[],marks:{}}
 
 export function openPrevious(back = null) {
   backTo = back;
+  report = createReportTab(() => draw(true));
   const s = ctx.store.state;
   const stats = computeStats(s);
   totals = { errors: [], vals: Object.fromEntries(s.subjects.map((x) => {
@@ -25,16 +28,18 @@ export function openPrevious(back = null) {
 }
 
 function draw(keepScroll = false) {
-  const body = tab === 'totals' ? totalsHtml() : rangeHtml();
+  const body = tab === 'report' ? report.html() : tab === 'totals' ? totalsHtml() : rangeHtml();
   showSheet({
     title: 'Previous attendance', back: backTo, keepScroll,
-    html: `<div class="tabbar" role="group" aria-label="Method">
+    html: `<div class="tabbar" role="group" aria-label="Method" style="grid-template-columns:repeat(3,1fr)">
+      <button type="button" data-sact="tab" data-t="report" aria-pressed="${tab === 'report'}">From report</button>
       <button type="button" data-sact="tab" data-t="totals" aria-pressed="${tab === 'totals'}">Subject totals</button>
       <button type="button" data-sact="tab" data-t="range" aria-pressed="${tab === 'range'}">Date range</button></div>${body}`,
-    acts: { tab: (el) => { tab = el.dataset.t; draw(); }, saveTotals, addSubject, showRange, rm, day: dayBulk, all: allBulk, apply },
+    acts: { tab: (el) => { tab = el.dataset.t; draw(); }, saveTotals, addSubject, showRange, rm, day: dayBulk, all: allBulk, apply, ...report.acts },
     inputs: {
       tot: (el) => { const [, sid, f] = el.dataset.sin.split(':'); totals.vals[sid][f] = el.value; },
       rng: (el) => { range[el.dataset.sin.split(':')[1]] = el.value; },
+      ...report.inputs,
     },
   });
 }

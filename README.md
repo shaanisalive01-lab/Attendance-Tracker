@@ -49,6 +49,7 @@ Swiping: the three main panels swipe sideways. Because that would clash with swi
 
 ## Added features
 
+- **Previous attendance from your college report**: Menu → Add previous attendance → **From report**. Upload the portal's attendance report (PDF, or a screenshot of its course-wise summary). The app finds the table with Total/Held and Present/Attended columns, checks every row against the report's own percentage, matches courses to your subjects by code (you choose for the ones it can't match), and saves them as opening balances up to the report's end date. It offers to remove marks you already made up to that date so nothing is counted twice.
 - **No class / holidays**: on the Attendance panel, mark a single class “No class” (counts as nothing) or the whole day as a holiday. Holiday and cancelled classes are skipped in all projections.
 - **Free periods**: cells such as LG, LIB, Free or Library become free periods. They are never counted, they show as empty slots, and “Add a class here” puts a one-off class into one.
 - **Swap or move**: on a class, “Swap or move” swaps it with another class that day, moves it into a free period, or moves it to another time. Only that day changes; the old time shows “No class” (with a Restore button) and the class reappears as a one-off. One Undo reverses it.

@@ -529,3 +529,5 @@ function pdfGrid(words) {
   });
   return rows.length ? { layout: 'pdf-grid', rows, unplaced: [], } : null;
 }
+
+export { toLines };
