@@ -123,3 +123,75 @@ test('rows are sorted by day then start', () => {
   const res = parseTimetable(wordsFromText('Tue 10:00-11:00 Bio\nMon 11:00-12:00 Chem\nMon 09:00-10:00 Algebra'));
   assert.deepEqual(res.rows.map((r) => r.subject), ['Algebra', 'Chem', 'Bio']);
 });
+
+import { cleanCodes, levelWords } from '../js/parse.js';
+
+// A synthetic photo-like timetable: stacked "09.00 AM / to / 09.55 AM" headers, rows that drift upward to the right
+// (perspective), a tea-break column with no cells, a merged "FORUM / CLUB" cell, a legend table underneath,
+// and one cell past the last readable period.
+function photoLike() {
+  const W = [], H = 20;
+  const add = (text, x, y, conf = 92) => W.push({ text, x0: x, x1: x + Math.max(30, text.length * 11), y0: y, y1: y + H, conf });
+  const cols = [
+    ['09.00 AM', '09.55 AM', 520], ['09.55 AM', '10.50 AM', 720], ['10.50 AM', '11.00 AM', 880], ['11.00 AM', '11.55 AM', 1040],
+    ['11.55 AM', '12.40 PM', 1200], ['12.40 PM', '01.35 PM', 1360], ['01.35 PM', '02.30 PM', 1560], ['02.30 PM', '03.25 PM', 1760],
+  ];
+  const drift = (x) => -0.012 * (x - 400); // rows rise to the right
+  cols.forEach(([a, b, x], i) => {
+    const [h1, m1] = a.split(' ')[0].split('.'); const [h2, m2] = b.split(' ')[0].split('.');
+    add(a.split(' ')[0], x, 360 + drift(x)); add(a.split(' ')[1], x + 60, 360 + drift(x));
+    add('to', x + 20, 390 + drift(x));
+    if (i !== 4) { add(b.split(' ')[0], x, 420 + drift(x)); add(b.split(' ')[1], x + 60, 420 + drift(x)); } // lunch column: end time unreadable
+    void h1; void m1; void h2; void m2;
+  });
+  const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+  const rowY = [470, 510, 555, 605, 650];
+  days.forEach((d, r) => add(d, 300, rowY[r]));
+  const cell = (r, c, text) => add(text, cols[c][2], rowY[r] + drift(cols[c][2]));
+  cell(0, 0, '1BCHEM102'); cell(0, 1, 'ETC'); cell(0, 3, 'MATHS');
+  W.push(...['FORUM', '/', 'CLUB', 'ACTIVITIES'].map((t, i) => ({ text: t, x0: 1540 + i * 80 - (t === '/' ? 40 : 0), x1: 1540 + i * 80 + 55 - (t === '/' ? 40 : 0), y0: rowY[0] + drift(1700), y1: rowY[0] + drift(1700) + H, conf: 90 })));
+  cell(1, 0, 'ETC'); cell(1, 1, 'IBCHEM102'); cell(1, 3, 'IBMATM101');
+  cell(2, 0, '1BENGL106'); cell(2, 1, 'PLC'); cell(2, 7, 'PLC'); add('LAB', cols[7][2] + 45, rowY[2] + drift(cols[7][2]));
+  cell(3, 0, '1BCHEM102'); cell(3, 7, 'IDT'); add('LAB', cols[7][2] + 45, rowY[3] + drift(cols[7][2]));
+  cell(4, 0, '1BMATM101'); cell(4, 6, 'LIB'); cell(4, 7, '1BMATM101'); add('(T)', cols[7][2] + 110, rowY[4] + drift(1760));
+  add('LG', 1960, rowY[1] + drift(1960)); // past the last period with a readable time
+  add('TEA', 880, 480); add('BREAK', 880, 520);
+  // legend table below the grid: must not turn into rows
+  ['Course', 'code', 'Title'].forEach((t, i) => add(t, 400 + i * 200, 730));
+  add('1BMATM101', 500, 780); add('Differential', 900, 780); add('Calculus', 1100, 780);
+  return W;
+}
+
+test('stacked three-line headers, drifting rows, merged cell, legend: the photo-like layout', () => {
+  const res = parseTimetable(photoLike());
+  assert.equal(res.layout, 'grid-stacked');
+  const get = (day, start) => res.rows.filter((r) => r.day === day && r.start === start);
+  assert.equal(get(1, '09:00')[0].subject, '1BCHEM102');
+  assert.equal(get(1, '09:55')[0].subject, 'ETC');
+  assert.equal(get(1, '11:00')[0].subject, 'MATHS');
+  assert.equal(get(2, '09:55')[0].subject, '1BCHEM102', 'code tidied from IBCHEM102');
+  assert.equal(get(2, '11:00')[0].subject, '1BMATM101');
+  assert.equal(get(3, '14:30')[0].subject, 'PLC LAB', 'right-hand cell stays on Wednesday despite upward drift');
+  assert.equal(get(4, '14:30').length, 1);
+  assert.equal(get(5, '13:35')[0].subject, 'LIB', 'Friday cell is not pulled into Thursday');
+  assert.equal(get(5, '14:30')[0].subject, '1BMATM101 (T)');
+  const forum = res.rows.find((r) => r.day === 1 && /FORUM/.test(r.subject));
+  assert.match(forum.subject, /FORUM \/ CLUB ACTIVITIES/);
+  assert.ok(forum.low && forum.flags.some((f) => /spans/.test(f)), 'merged cell flagged for the user to check');
+  assert.equal(res.rows.some((r) => /Differential|Course|TEA|BREAK/.test(r.subject)), false, 'legend and break labels are not classes');
+  assert.deepEqual(res.unplaced.map((u) => [u.day, u.text]), [[2, 'LG']], 'cell past the last readable period is reported, not guessed');
+});
+
+test('cleanCodes only touches course-code shaped tokens', () => {
+  assert.deepEqual(cleanCodes('IBMATM101'), { text: '1BMATM101', changed: true });
+  assert.deepEqual(cleanCodes('“1BMATMI01'), { text: '1BMATM101', changed: true });
+  assert.deepEqual(cleanCodes('IBENGL106 LAB'), { text: '1BENGL106 LAB', changed: true });
+  assert.deepEqual(cleanCodes('IDT LAB'), { text: 'IDT LAB', changed: false });
+  assert.deepEqual(cleanCodes('1BCHEM102'), { text: '1BCHEM102', changed: false });
+});
+
+test('levelWords straightens a tilted line', () => {
+  const w = [{ text: 'a', x0: 0, x1: 10, y0: 100, y1: 110 }, { text: 'b', x0: 1000, x1: 1010, y0: 200, y1: 210 }];
+  const [a, b] = levelWords(w, 0.1);
+  assert.ok(Math.abs((a.y0 + a.y1) / 2 - (b.y0 + b.y1) / 2) < 6);
+});

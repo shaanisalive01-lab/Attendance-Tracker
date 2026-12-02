@@ -100,7 +100,7 @@ async function scan(file) {
     if (!parsed.rows.length) { draft.errors = parsed.warnings; draft.info = []; }
     else {
       draft.rows.push(...parsed.rows.map(({ subject, day, start, end, type, room, low, flags }) => ({ subject, day, start, end, type, room, low, flags })));
-      draft.info = [`Read ${parsed.rows.length} classes from ${res.source === 'pdf-text' ? 'the PDF text' : 'the image'} (layout: ${parsed.layout}${res.skew ? `, straightened ${res.skew}°` : ''}). Highlighted rows need checking.`, ...parsed.warnings];
+      draft.info = [...(parsed.unplaced?.length ? [`Could not place ${parsed.unplaced.length} item${parsed.unplaced.length === 1 ? '' : 's'}: ${parsed.unplaced.map((u) => `${DAY_NAMES[u.day].slice(0, 3)} “${u.text}”`).join(', ')}. They sit past the last period whose time was readable, so add them by hand.`] : []), `Read ${parsed.rows.length} classes from ${res.source === 'pdf-text' ? 'the PDF text' : 'the image'} (layout: ${parsed.layout}${res.skew ? `, straightened ${res.skew}°` : ''}). Highlighted rows need checking.`, ...parsed.warnings];
     }
   } catch (err) {
     draft.progress = null;
