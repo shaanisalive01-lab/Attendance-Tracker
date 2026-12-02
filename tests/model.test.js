@@ -283,3 +283,27 @@ test('minutesBetween and inWords', () => {
   assert.equal(inWords(20), 'in 20 min');
   assert.equal(inWords(0), 'now');
 });
+
+import { mergeSubjects } from '../js/model.js';
+
+test('mergeSubjects moves slots, one-offs, marks and opening balance, keeps class types, and totals add up', () => {
+  const s = sample(); // m = Maths, p = Physics Lab
+  s.opening.m = { attended: 26, held: 47, asOf: '2026-08-02' };
+  s.opening.p = { attended: 3, held: 4, asOf: '2026-08-01' };
+  s.logs[logKey('2026-08-03', 'd1_0800')] = { sid: 'p', st: 'A' };
+  s.extras.push({ id: 'x1', date: '2026-08-04', subjectId: 'p', start: '14:00', end: '15:00', type: 'lab', room: '' });
+  const before = computeStats(s);
+  const d = JSON.parse(JSON.stringify(s));
+  assert.equal(mergeSubjects(d, 'p', 'm'), true);
+  assert.deepEqual(d.subjects.map((x) => x.id), ['m']);
+  assert.ok(d.template.every((t) => t.subjectId === 'm'));
+  assert.equal(d.template.find((t) => t.start === '08:00').type, 'lab', 'lab stays a lab');
+  assert.equal(d.extras[0].subjectId, 'm');
+  assert.deepEqual(d.opening.m, { attended: 29, held: 51, asOf: '2026-08-02' });
+  const after = computeStats(d).m;
+  assert.equal(after.attended, before.m.attended + before.p.attended);
+  assert.equal(after.held, before.m.held + before.p.held);
+  assert.ok(validateBackup(makeBackup(d)).ok);
+  assert.equal(mergeSubjects(d, 'm', 'm'), false);
+  assert.equal(mergeSubjects(d, 'zz', 'm'), false);
+});

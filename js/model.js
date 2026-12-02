@@ -341,3 +341,22 @@ export function inWords(min) {
   const h = Math.floor(min / 60), m = min % 60;
   return `in ${h ? `${h} h${m ? ' ' : ''}` : ''}${m ? `${m} min` : ''}`;
 }
+
+// ---------- merge ----------
+
+/** Fold subject `fromId` into `toId` inside draft `d`: timetable slots, one-off classes, marks and opening balance
+ *  all move over (class types such as lab stay as they are), then `fromId` is removed. */
+export function mergeSubjects(d, fromId, toId) {
+  if (!fromId || !toId || fromId === toId) return false;
+  if (!d.subjects.some((s) => s.id === fromId) || !d.subjects.some((s) => s.id === toId)) return false;
+  for (const t of d.template) if (t.subjectId === fromId) t.subjectId = toId;
+  for (const e of d.extras || []) if (e.subjectId === fromId) e.subjectId = toId;
+  for (const v of Object.values(d.logs)) if (v.sid === fromId) v.sid = toId;
+  const a = d.opening[fromId], b = d.opening[toId];
+  if (a) {
+    d.opening[toId] = { attended: (b?.attended || 0) + a.attended, held: (b?.held || 0) + a.held, asOf: [a.asOf, b?.asOf].filter(Boolean).sort().pop() || null };
+    delete d.opening[fromId];
+  }
+  d.subjects = d.subjects.filter((s) => s.id !== fromId);
+  return true;
+}

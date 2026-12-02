@@ -8,7 +8,7 @@ import { openPlanner } from './planner.js';
 import { openWidget } from './widget-sheet.js';
 import { openProfile, idLine } from './profile-sheet.js';
 import { hasProfile } from './profile.js';
-import { computeStats, upcomingCounts, instancesBetween, makeBackup, validateBackup, THRESHOLDS, findSubject } from './model.js';
+import { computeStats, upcomingCounts, instancesBetween, makeBackup, validateBackup, THRESHOLDS, findSubject, mergeSubjects } from './model.js';
 import { percent, skipAllowance, recovery, statusOf, projectMiss, projectAttend, projectSemesterEnd, semesterSkipBudget } from './calc.js';
 import { icon } from './icons.js';
 import { formatLong, fmtTime, isISODate, todayISO } from './dates.js';
@@ -51,7 +51,10 @@ export function openSettings(errors = []) {
       <button type="button" data-sact="dates">Save dates</button></div>
     <div class="card"><h3>Subjects</h3>${s.subjects.length ? s.subjects.map((x) => `<div class="field"><label for="n-${x.id}">Name</label>
       <input id="n-${x.id}" value="${esc(x.name)}"><div class="actions"><button type="button" data-sact="rename" data-id="${x.id}">Rename</button>
-      <button type="button" class="danger" data-sact="delsub" data-id="${x.id}" aria-label="Delete ${esc(x.name)} and all its attendance">Delete</button></div></div>`).join('') : '<p class="hint">None yet.</p>'}</div>
+      <button type="button" class="danger" data-sact="delsub" data-id="${x.id}" aria-label="Delete ${esc(x.name)} and all its attendance">Delete</button></div>
+      ${s.subjects.length > 1 ? `<div class="grid2" style="margin-top:8px;align-items:end"><div class="field" style="margin:0"><label for="mg-${x.id}">Merge into</label><select id="mg-${x.id}"><option value="">Choose…</option>${s.subjects.filter((o) => o.id !== x.id).map((o) => `<option value="${o.id}">${esc(o.name)}</option>`).join('')}</select></div>
+      <button type="button" data-sact="merge" data-id="${x.id}" aria-label="Merge ${esc(x.name)} into the chosen subject">Merge</button></div>` : ''}</div>`).join('') : '<p class="hint">None yet.</p>'}
+      ${s.subjects.length > 1 ? '<p class="hint">Merging moves the timetable slots, marks and opening balance of a subject into another subject, so they share one percentage. Labs stay labs. Use it when your college counts a lab or tutorial under its course.</p>' : ''}</div>
     <div class="card"><h3>Reset</h3><p class="hint">Erases the timetable, subjects, opening balances and all logged attendance. Your name, roll number and passcode are removed too, and cannot be undone.</p>
       <button type="button" class="danger" data-sact="reset">Erase everything</button></div>`,
     acts: {
@@ -72,6 +75,15 @@ export function openSettings(errors = []) {
         const clash = findSubject(ctx.store.state, name);
         if (!name || (clash && clash.id !== el.dataset.id)) return openSettings([name ? `"${name}" is already a subject.` : 'Name cannot be empty.']), focusErrors();
         ctx.store.commit('Subject renamed', (d) => { d.subjects.find((x) => x.id === el.dataset.id).name = name; });
+        openSettings();
+      },
+      merge: (el) => {
+        const from = s.subjects.find((x) => x.id === el.dataset.id);
+        const toId = document.getElementById(`mg-${el.dataset.id}`).value;
+        const to = s.subjects.find((x) => x.id === toId);
+        if (!to) return openSettings([`Choose which subject “${from.name}” should merge into.`]), focusErrors();
+        if (!confirm(`Merge “${from.name}” into “${to.name}”? Its classes, marks and opening balance move to “${to.name}”, and “${from.name}” is removed. You can undo this.`)) return;
+        ctx.store.commit(`Merged ${from.name} into ${to.name}`, (d) => mergeSubjects(d, from.id, to.id));
         openSettings();
       },
       delsub: (el) => {
