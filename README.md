@@ -18,6 +18,8 @@ Tests (Node 20+): `node --test tests/*.test.js` (55 tests: formulas, model, holi
 
 ## Add to Home Screen (iPhone)
 
+The app icon is a meme (`icons/*.png`, cut from a 1200px square). To change it, replace `apple-touch-icon.png` (180px), `icon-192.png` and `icon-512.png`. iOS caches the icon when you add the app, so remove and re-add it to see a new one.
+
 1. Open the app's URL in **Safari**.
 2. Tap **Share** → **Add to Home Screen** → **Add**.
 3. Launch it from the new icon. It opens full screen on today's schedule.
@@ -96,7 +98,6 @@ js/ocr.js         Tesseract.js / PDF.js loading (lazy, from CDN, cached by servi
 js/store.js       localStorage + undo
 js/app.js, sheets.js, sheet-core.js, timetable.js, previous.js, extras.js, planner.js, calendar.js, icons.js   UI
 tests/            node:test suites
-tools/make-icons.mjs
 ```
 
 ## Formulas (threshold T, attended a, held h)
