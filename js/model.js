@@ -1,0 +1,290 @@
+// State shape, derived data (instances, totals) and import validation. Pure functions only.
+import { eachDate, isISODate, timeToMin, weekday } from './dates.js';
+import { validateProfile, hasProfile } from './profile.js';
+
+export const SCHEMA_VERSION = 1;
+export const THRESHOLDS = [65, 75, 85];
+export const TYPES = ['theory', 'lab', 'tutorial'];
+export const APP_ID = 'attendance-tracker';
+
+/*
+ State:
+ { version, settings:{threshold, semStart, semEnd},
+   subjects:[{id,name}],
+   template:[{id,subjectId,day(1-7),start:'HH:MM',end,type,room}],
+   opening:{[subjectId]:{attended,held,asOf|null}},   // manual balances
+   logs:{ 'YYYY-MM-DD|slotId': {sid, st:'A'|'M'|'C'} },  // logged classes; C = cancelled (counts as nothing)
+   holidays:{date:label}, extras:[...] }
+*/
+export const emptyState = () => ({
+  version: SCHEMA_VERSION,
+  settings: { threshold: 75, semStart: null, semEnd: null, eligibleAt: null, lastBackup: null, backupSnooze: null },
+  subjects: [], template: [], opening: {}, logs: {},
+  holidays: {},  // { 'YYYY-MM-DD': 'label' } whole-day no-class
+  extras: [],    // one-off classes: {id,date,subjectId,start,end,type,room}
+});
+
+export const newId = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-3);
+export const logKey = (date, slotId) => `${date}|${slotId}`;
+
+/** Deterministic slot ids so re-saving an unchanged timetable keeps existing logs attached. */
+export function assignSlotIds(slots) {
+  const seen = new Map();
+  return slots.map((s) => {
+    const base = `d${s.day}_${s.start.replace(':', '')}`;
+    const n = (seen.get(base) || 0) + 1;
+    seen.set(base, n);
+    return { ...s, id: n === 1 ? base : `${base}_${n}` };
+  });
+}
+
+const sortInst = (a, b) =>
+  a.date < b.date ? -1 : a.date > b.date ? 1 : timeToMin(a.start) - timeToMin(b.start) || a.slotId.localeCompare(b.slotId);
+
+/**
+ * Dated class instances between from..to (inclusive); sorted by date then start.
+ * Template classes are clipped to the semester; one-off extras are not.
+ * status: 'A' | 'M' | 'C' (cancelled) | 'H' (holiday, derived) | null (not marked)
+ */
+export function instancesBetween(state, from, to) {
+  const { semStart, semEnd } = state.settings;
+  const hol = state.holidays || {};
+  const out = [];
+  const statusOf = (date, slotId) => state.logs[logKey(date, slotId)]?.st ?? (hol[date] !== undefined ? 'H' : null);
+  if (semStart && semEnd) {
+    const lo = from > semStart ? from : semStart;
+    const hi = to < semEnd ? to : semEnd;
+    if (lo <= hi) {
+      const byDay = new Map();
+      for (const s of state.template) {
+        if (!byDay.has(s.day)) byDay.set(s.day, []);
+        byDay.get(s.day).push(s);
+      }
+      for (const date of eachDate(lo, hi)) {
+        for (const s of byDay.get(weekday(date)) || []) {
+          out.push({ date, slotId: s.id, subjectId: s.subjectId, start: s.start, end: s.end, room: s.room, type: s.type, status: statusOf(date, s.id), extra: false });
+        }
+      }
+    }
+  }
+  for (const e of state.extras || []) {
+    if (e.date >= from && e.date <= to) out.push({ date: e.date, slotId: e.id, subjectId: e.subjectId, start: e.start, end: e.end, room: e.room, type: e.type, status: statusOf(e.date, e.id), extra: true });
+  }
+  return out.sort(sortInst);
+}
+
+/** Totals per subject. Always = opening balance + logged classes (Missed counts as held). */
+export function computeStats(state) {
+  const stats = {};
+  for (const sub of state.subjects) {
+    const o = state.opening[sub.id] || { attended: 0, held: 0 };
+    stats[sub.id] = {
+      subjectId: sub.id, name: sub.name,
+      opening: { attended: o.attended, held: o.held, asOf: o.asOf || null },
+      logged: { attended: 0, held: 0 },
+      attended: 0, held: 0,
+    };
+  }
+  for (const { sid, st } of Object.values(state.logs)) {
+    const s = stats[sid];
+    if (!s || st === 'C') continue; // cancelled classes count as nothing
+    s.logged.held += 1;
+    if (st === 'A') s.logged.attended += 1;
+  }
+  for (const s of Object.values(stats)) {
+    s.attended = s.opening.attended + s.logged.attended;
+    s.held = s.opening.held + s.logged.held;
+  }
+  return stats;
+}
+
+/** Unmarked classes from `today` to semester end, per subject (today's unmarked class counts as upcoming). */
+export function upcomingCounts(state, today) {
+  const counts = {};
+  for (const sub of state.subjects) counts[sub.id] = 0;
+  const { semEnd } = state.settings;
+  if (!semEnd) return counts;
+  for (const i of instancesBetween(state, today, semEnd)) if (i.status === null && i.subjectId in counts) counts[i.subjectId]++;
+  return counts;
+}
+
+/** Subject for a name (case-insensitive), or null. */
+export function findSubject(state, name) {
+  const n = name.trim().toLowerCase();
+  return state.subjects.find((s) => s.name.trim().toLowerCase() === n) || null;
+}
+
+// ---------- backup envelope + validation ----------
+/** Personal info is added only when the caller passes a profile (the user ticked "include"). */
+export function makeBackup(state, profile = null) {
+  const b = { app: APP_ID, version: SCHEMA_VERSION, exportedAt: new Date().toISOString(), data: state };
+  if (hasProfile(profile)) b.profile = validateProfile(profile).value ?? undefined;
+  return b;
+}
+
+const isInt = (n) => Number.isInteger(n) && n >= 0 && n < 100000;
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const isObj = (o) => o && typeof o === 'object' && !Array.isArray(o);
+
+/** Returns {ok, errors[], state, profile}. profile is null unless the file carries a valid one. Never throws. */
+export function validateBackup(raw) {
+  const errors = [];
+  let obj = raw;
+  if (typeof raw === 'string') {
+    try { obj = JSON.parse(raw); } catch { return { ok: false, errors: ['This file is not valid JSON.'], state: null }; }
+  }
+  if (!isObj(obj)) return { ok: false, errors: ['The file does not contain a backup object.'], state: null };
+  if (obj.app !== APP_ID) return { ok: false, errors: ['This is not a backup from this app (missing app marker).'], state: null };
+  if (obj.version !== SCHEMA_VERSION) return { ok: false, errors: [`Unsupported backup version ${String(obj.version)} (expected ${SCHEMA_VERSION}).`], state: null };
+  let profile = null;
+  if (obj.profile !== undefined) {
+    const pr = validateProfile(obj.profile);
+    if (!isObj(obj.profile) || !pr.ok) return { ok: false, errors: ['The personal details in this backup are not valid: ' + (isObj(obj.profile) ? pr.errors.join(' ') : 'not an object')], state: null, profile: null };
+    profile = pr.value;
+  }
+  const d = obj.data;
+  if (!isObj(d)) return { ok: false, errors: ['The backup has no data section.'], state: null };
+
+  const st = d.settings;
+  if (!isObj(st) || !THRESHOLDS.includes(st.threshold)) errors.push('Settings: threshold must be 65, 75 or 85.');
+  if (isObj(st)) {
+    if (st.eligibleAt != null && !(Number.isInteger(st.eligibleAt) && st.eligibleAt >= 1 && st.eligibleAt <= 100)) errors.push('Settings: eligibility percentage must be a whole number from 1 to 100.');
+    for (const k of ['lastBackup', 'backupSnooze']) if (st[k] != null && !isISODate(st[k])) errors.push(`Settings: ${k} is not a valid date.`);
+    for (const k of ['semStart', 'semEnd']) if (st[k] !== null && !isISODate(st[k])) errors.push(`Settings: ${k} is not a valid date.`);
+    if (st.semStart && st.semEnd && st.semStart > st.semEnd) errors.push('Settings: semester start is after its end.');
+  } else errors.push('Settings are missing.');
+
+  const ids = new Set();
+  if (!Array.isArray(d.subjects)) errors.push('Subjects must be a list.');
+  else d.subjects.forEach((s, i) => {
+    if (!s || typeof s.id !== 'string' || !s.id || typeof s.name !== 'string' || !s.name.trim()) errors.push(`Subject #${i + 1} is missing an id or name.`);
+    else if (ids.has(s.id)) errors.push(`Subject id "${s.id}" appears twice.`);
+    else ids.add(s.id);
+  });
+
+  const slotIds = new Set();
+  if (!Array.isArray(d.template)) errors.push('Timetable must be a list.');
+  else d.template.forEach((t, i) => {
+    const n = `Timetable row #${i + 1}`;
+    if (!t || typeof t.id !== 'string') { errors.push(`${n}: missing id.`); return; }
+    if (slotIds.has(t.id)) errors.push(`${n}: duplicate id.`);
+    slotIds.add(t.id);
+    if (!ids.has(t.subjectId)) errors.push(`${n}: refers to an unknown subject.`);
+    if (!Number.isInteger(t.day) || t.day < 1 || t.day > 7) errors.push(`${n}: day must be 1-7.`);
+    if (!TIME_RE.test(t.start || '') || !TIME_RE.test(t.end || '')) errors.push(`${n}: times must be HH:MM.`);
+    else if (t.start >= t.end) errors.push(`${n}: start must be before end.`);
+    if (!TYPES.includes(t.type)) errors.push(`${n}: type must be theory, lab or tutorial.`);
+    if (typeof t.room !== 'string') errors.push(`${n}: room must be text.`);
+  });
+
+  if (!isObj(d.opening)) errors.push('Opening balances must be an object.');
+  else for (const [sid, o] of Object.entries(d.opening)) {
+    if (!ids.has(sid)) errors.push(`Opening balance for unknown subject "${sid}".`);
+    else if (!o || !isInt(o.attended) || !isInt(o.held)) errors.push(`Opening balance for "${sid}": counts must be whole numbers.`);
+    else if (o.attended > o.held) errors.push(`Opening balance for "${sid}": attended is more than held.`);
+    else if (o.asOf != null && !isISODate(o.asOf)) errors.push(`Opening balance for "${sid}": bad date.`);
+  }
+
+  if (!isObj(d.logs)) errors.push('Logs must be an object.');
+  else for (const [k, v] of Object.entries(d.logs)) {
+    const [date, slot] = k.split('|');
+    if (!isISODate(date) || !slot) errors.push(`Log key "${k}" is malformed.`);
+    else if (!v || !['A', 'M', 'C'].includes(v.st) || !ids.has(v.sid)) errors.push(`Log "${k}" has a bad status or unknown subject.`);
+    if (errors.length > 20) break;
+  }
+
+  const hol = d.holidays ?? {};
+  if (!isObj(hol)) errors.push('Holidays must be an object.');
+  else for (const [k, v] of Object.entries(hol)) if (!isISODate(k) || typeof v !== 'string') errors.push(`Holiday "${k}" is malformed.`);
+  const extras = d.extras ?? [];
+  if (!Array.isArray(extras)) errors.push('Extra classes must be a list.');
+  else extras.forEach((e, i) => {
+    const n = `Extra class #${i + 1}`;
+    if (!e || typeof e.id !== 'string' || slotIds.has(e.id)) { errors.push(`${n}: missing or duplicate id.`); return; }
+    slotIds.add(e.id);
+    if (!isISODate(e.date)) errors.push(`${n}: bad date.`);
+    if (!ids.has(e.subjectId)) errors.push(`${n}: refers to an unknown subject.`);
+    if (!TIME_RE.test(e.start || '') || !TIME_RE.test(e.end || '') || e.start >= e.end) errors.push(`${n}: times must be HH:MM with start before end.`);
+    if (!TYPES.includes(e.type) || typeof e.room !== 'string') errors.push(`${n}: bad type or room.`);
+  });
+
+  if (errors.length) return { ok: false, errors: errors.slice(0, 20), state: null };
+  // Rebuild from known fields only (drop anything unexpected).
+  const state = {
+    version: SCHEMA_VERSION,
+    settings: { threshold: st.threshold, semStart: st.semStart, semEnd: st.semEnd, eligibleAt: st.eligibleAt ?? null, lastBackup: st.lastBackup ?? null, backupSnooze: st.backupSnooze ?? null },
+    subjects: d.subjects.map((s) => ({ id: s.id, name: s.name.trim() })),
+    template: d.template.map((t) => ({ id: t.id, subjectId: t.subjectId, day: t.day, start: t.start, end: t.end, type: t.type, room: t.room })),
+    opening: Object.fromEntries(Object.entries(d.opening).map(([k, o]) => [k, { attended: o.attended, held: o.held, asOf: o.asOf || null }])),
+    logs: Object.fromEntries(Object.entries(d.logs).map(([k, v]) => [k, { sid: v.sid, st: v.st }])),
+    holidays: Object.fromEntries(Object.entries(hol).map(([k, v]) => [k, v])),
+    extras: extras.map((e) => ({ id: e.id, date: e.date, subjectId: e.subjectId, start: e.start, end: e.end, type: e.type, room: e.room })),
+  };
+  return { ok: true, errors: [], state, profile };
+}
+
+// ---------- trend, forecast, skip planner ----------
+
+/** Running percentage for one subject after each date that has logged classes. Opening balance is the base. */
+export function trendSeries(state, sid) {
+  const o = state.opening[sid] || { attended: 0, held: 0 };
+  const byDate = new Map();
+  for (const [k, v] of Object.entries(state.logs)) {
+    if (v.sid !== sid || v.st === 'C') continue;
+    const date = k.split('|')[0];
+    const cur = byDate.get(date) || { a: 0, h: 0 };
+    cur.h += 1; if (v.st === 'A') cur.a += 1;
+    byDate.set(date, cur);
+  }
+  let att = o.attended, held = o.held;
+  const pts = [];
+  for (const date of [...byDate.keys()].sort()) {
+    const d = byDate.get(date);
+    att += d.a; held += d.h;
+    pts.push({ date, att, held, pct: (att * 100) / held });
+  }
+  return pts;
+}
+
+/**
+ * When does the picture change if the student keeps going from `today`?
+ *  - currently at/above threshold: {kind:'drop', date, count} first date they would fall below if they missed every class
+ *    from now on, or {kind:'safe'} if even that keeps them above through semester end;
+ *  - currently below: {kind:'recover', date, count} first date back at threshold if they attend every class,
+ *    or {kind:'unreachable'}. Returns null when nothing is held yet.
+ */
+export function crossingForecast(state, sid, today, threshold = state.settings.threshold) {
+  const x = computeStats(state)[sid];
+  if (!x || x.held === 0) return null;
+  const upcoming = state.settings.semEnd
+    ? instancesBetween(state, today, state.settings.semEnd).filter((i) => i.subjectId === sid && i.status === null)
+    : [];
+  let { attended: att, held } = x;
+  if (att * 100 >= threshold * held) {
+    let n = 0;
+    for (const i of upcoming) {
+      held += 1; n += 1;
+      if (att * 100 < threshold * held) return { kind: 'drop', date: i.date, count: n };
+    }
+    return { kind: 'safe' };
+  }
+  let n = 0;
+  for (const i of upcoming) {
+    att += 1; held += 1; n += 1;
+    if (att * 100 >= threshold * held) return { kind: 'recover', date: i.date, count: n };
+  }
+  return { kind: 'unreachable' };
+}
+
+/** What happens to each subject if the student skips every unmarked class on `date`. */
+export function skipDayPlan(state, date, threshold = state.settings.threshold) {
+  const stats = computeStats(state);
+  const counts = new Map();
+  for (const i of instancesBetween(state, date, date)) if (i.status === null) counts.set(i.subjectId, (counts.get(i.subjectId) || 0) + 1);
+  const items = [...counts].map(([sid, k]) => {
+    const x = stats[sid];
+    const held = x.held + k;
+    return { subjectId: sid, name: x.name, k, before: x.held ? (x.attended * 100) / x.held : null, after: (x.attended * 100) / held, ok: x.attended * 100 >= threshold * held };
+  });
+  return { items, allOk: items.every((i) => i.ok), empty: items.length === 0 };
+}

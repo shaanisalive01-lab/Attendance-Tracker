@@ -1,0 +1,138 @@
+# Attendance Tracker (PWA)
+
+A personal attendance tracker for one student. Runs in Safari on iPhone and can be added to the Home Screen.
+Local-first: data lives in the browser's `localStorage`. No backend, no login, no connection to any college website, nothing scraped.
+
+## Run it
+
+It is plain HTML/JS modules with no build step, but it must be served over HTTP(S) (not opened as a `file://`) for modules, the service worker and "Add to Home Screen" to work.
+
+```powershell
+cd attendance-tracker
+python -m http.server 8080
+```
+
+Open `http://localhost:8080` on a computer. To use it on an iPhone, host the folder on any static host with HTTPS (GitHub Pages, Netlify, Cloudflare Pages, etc.) and open that URL in Safari. A local `http://192.168.x.x:8080` address also opens in Safari for trying it out, but the service worker (offline mode) only works on HTTPS or localhost.
+
+Tests (Node 20+): `node --test tests/*.test.js` (55 tests: formulas, model, holidays/extras, trend and forecast, skip planner, widget summary and script, profile validation, encrypted vault, import validation, parser layouts, image preprocessing).
+
+## Add to Home Screen (iPhone)
+
+1. Open the app's URL in **Safari**.
+2. Tap **Share** → **Add to Home Screen** → **Add**.
+3. Launch it from the new icon. It opens full screen on today's schedule.
+
+> The Home Screen app and Safari keep **separate** storage. Pick one to use. To move data between them, use **Menu → Backup and restore → Download backup**, then import in the other.
+
+## iOS Shortcut that opens Today
+
+The app reads a `view` query parameter: `?view=today` (Schedule panel, today), `?view=attendance`, `?view=stats`. Optionally `&date=YYYY-MM-DD`.
+
+1. Open the **Shortcuts** app → **+** (new shortcut).
+2. Add the action **Open URLs** and enter `https://YOUR-HOST/attendance-tracker/?view=today` (your real address).
+3. Name it "Today's classes". Optionally **Add to Home Screen**, or create an Automation (e.g. "when I arrive at college") that runs it.
+
+Notes: a Shortcut opens the URL in Safari, which has separate storage from the Home Screen app (see above). If you use the Home Screen app, just tap its icon: it always opens on today's schedule.
+
+## How to use
+
+- **Menu → Timetable**: scan a photo/screenshot/PDF, or type rows. Review every row (low-confidence rows are highlighted), set semester dates, press **Save**. Nothing is saved before that.
+- **Schedule** panel: classes for the selected day. Use ‹ › , the date picker, or swipe on the date strip to change day. "Can I skip this?" shows the effect of missing one class.
+- **Attendance** panel: mark Attended / Missed / Not yet for any day, past or future.
+- **Subjects** panel: held, attended, %, status colour, manual vs logged split, and the **Bunk calculator** (live N selector).
+- **Menu → Add previous attendance**: opening totals per subject, or bulk-mark a date range from your timetable.
+- **Menu → Backup and restore**: JSON export/import with validation. **Undo** (header button / toast) reverts the last change, up to 15 steps.
+
+Swiping: the three main panels swipe sideways. Because that would clash with swiping between days, day changes use the date strip (swipe or the ‹ › buttons).
+
+## Added features
+
+- **No class / holidays**: on the Attendance panel, mark a single class “No class” (counts as nothing) or the whole day as a holiday. Holiday and cancelled classes are skipped in all projections.
+- **Extra classes and swaps**: “Add a class on this day” creates a one-off class that is tracked like any other. For a swap, mark the normal class “No class” and add the replacement.
+- **Calendar** (Menu): month grid coloured by attended, mixed, missed, holiday; tap a day to open it.
+- **Trend and forecast** (Subjects): a sparkline per subject with your target as a dashed line, plus a date forecast: when you'd fall below the target if you skipped everything from now, or when you'd be back at it if you attended everything.
+- **Plan a day off** (Menu, or the button under a future day's classes): which subjects stay above the target if you skip every class that day.
+- **Exam eligibility badge** (Settings): off by default. You enter the percentage your college gives you; the app does not know any college's rules.
+- **Lab split** (timetable editor): option to track lab classes as separate “… Lab” subjects.
+- **Reminders**: an in-app card appears when today's finished classes are unmarked. iOS gives web apps no dependable notifications, so for a daily nudge create a Shortcuts automation: **Automation → Time of Day → Open URLs** with `https://YOUR-HOST/attendance-tracker/?view=attendance`, run each evening.
+- **Backup nudge**: a card appears when there is data and no backup in 14 days (snooze for a week).
+
+## Home Screen widget (via Scriptable)
+
+A web app cannot draw an iOS widget, so the widget is a small script for the free **Scriptable** app that reads a data file this app exports.
+
+1. Install **Scriptable** from the App Store, open it once, and make sure iCloud Drive is on for it.
+2. In this app: **Menu → Home Screen widget → Copy script**. In Scriptable tap **+**, paste, name it `Attendance`. (The same code is in `widget/AttendanceWidget.js`.)
+3. In this app tap **Save widget data**, choose **Save to Files → iCloud Drive → Scriptable**, and replace the old `attendance-widget.json`.
+4. Long-press the Home Screen → **+** → Scriptable → pick a size → tap the widget → set **Script** to `Attendance`. For the lock screen: long-press the lock screen → **Customize** → add a Scriptable widget (inline, circular or rectangular).
+
+What it shows: the next classes (finished, cancelled and holiday classes are skipped), your lowest subjects with coloured percentages, your target, and a note when the data is old. Tapping it opens the app on today.
+
+Limits to know: iOS gives web apps no background file access, so the percentages only update when you save the data file again (about 10 seconds). The class times keep working on their own because the file carries 14 days of classes. Marks you make after saving show in the widget only after the next save. The file holds subject names, totals and upcoming classes only. The script is tested against stand-ins for Scriptable's API (`tests/widget-script.test.js`) but has not been run inside Scriptable itself.
+
+## Personal details and privacy
+
+**Menu → Profile and privacy** lets you add a name, roll number (USN) and college. All optional.
+
+- **Local only.** Stored in this browser on this phone. No account, no server. A content security policy limits the page to the OCR library host, used only when you scan a photo.
+- **Passcode lock (optional, 6+ characters).** Hides the whole app behind a lock screen on opening and after a minute away, and encrypts your name and roll number (AES-GCM, key from PBKDF2-SHA-256 with 210,000 rounds). Wrong tries slow down after three. A forgotten passcode cannot be recovered; the only way back in is **Forgot passcode → erase everything** and restoring a backup.
+- **Not encrypted:** attendance, timetable and settings. They hold no identifiers, and the lock screen hides them from view, but anyone who can read this browser's raw storage could read them.
+- **Kept out of other files.** Backups leave your name and roll number out unless you tick “Include my name and roll number” (then they are plain text in the file). The widget data file and the undo history never contain them.
+- **Erase everything** (Settings) removes personal details and the passcode too, and that part cannot be undone.
+- Inputs are validated and everything shown is escaped.
+
+Limits: this protects against someone casually picking up your phone, not against a determined attacker with the device unlocked and time to guess a short passcode. Use a longer passcode, and keep iOS's own passcode on.
+
+## Project layout
+
+```
+index.html, styles.css, manifest.webmanifest, sw.js, icons/
+js/calc.js        pure formulas (skip allowance, recovery, projections, status)
+js/model.js       state shape, instances, totals, backup validation
+js/dates.js       local-date helpers
+js/parse.js       OCR words -> timetable rows (3 layouts) + confidence flags
+js/preprocess.js  grayscale, contrast, Otsu, deskew
+js/ocr.js         Tesseract.js / PDF.js loading (lazy, from CDN, cached by service worker)
+js/store.js       localStorage + undo
+js/app.js, sheets.js, sheet-core.js, timetable.js, previous.js, extras.js, planner.js, calendar.js, icons.js   UI
+tests/            node:test suites
+tools/make-icons.mjs
+```
+
+## Formulas (threshold T, attended a, held h)
+
+- percentage = 100·a / h (shown as – when h = 0)
+- skip-allowance = floor(a·100/T − h), never below 0 (0 when h = 0)
+- recovery = ceil((T·h − 100·a) / (100 − T)); 0 if already at or above T (0 when h = 0)
+- Miss k next classes: 100·a / (h + k). End-of-semester view: miss k of the R unmarked classes left, attend the rest: 100·(a + R − k) / (h + R).
+- All comparisons use integer arithmetic, so exact-boundary cases (e.g. 30/40 at 75%) behave correctly.
+- Totals = opening balance + logged classes, always. Missed and Attended both count as held; Not yet counts as nothing.
+
+## Assumptions
+
+1. **No sample image was provided**, so no real timetable layout was inspected and nothing was tuned to one. The parser handles three generic layouts (days down the side with periods across; days across with periods down; plain "Monday 09:00-10:00 Maths" lines). Anything it cannot place is dropped with a warning, never guessed.
+2. OCR tested end to end only on a clean, computer-generated timetable image: Tesseract read 10 of the 12 class cells correctly, and the 2 it misread (“OS”) were flagged as low confidence rather than guessed. **Real phone photos will be worse.** Always review.
+3. The OCR engine and English language data are downloaded once from jsDelivr when you first scan, so scanning needs internet that first time. The image itself never leaves the phone. Manual entry works fully offline.
+4. Times with no AM/PM: hours 1–7 are read as afternoon (1:15 → 13:15).
+5. Colours: **green** = at least 5 points above your target, **amber** = target up to 5 points above, **red** = below target. Your brief said green "at or above the threshold" and amber "within 5 points above it", which overlap; I read amber as an early-warning band inside the passing zone. Easy to change in `statusOf` in `js/calc.js`.
+6. The target (65/75/85) is your own setting. The app states it is not an official VTU rule and tells you to confirm with your college.
+7. A merged cell (a 2-hour lab) shows up once in the first period; set its end time by hand.
+8. Holidays and cancelled classes are not modelled: leave them "Not yet" so they count for nothing. "Remaining classes" in the projections includes any future holidays, so the end-of-semester figures are slightly pessimistic.
+9. Opening balance is a single figure per subject (re-entering replaces it). If its "counted up to" date overlaps a date range you bulk-mark, the app warns about double counting but does not prevent it.
+10. Logged classes are tied to timetable slot ids derived from day + start time. If you change a class's day or start time, logs on the old slot still count in the totals but no longer appear on a day's list.
+11. Backups are JSON with an app marker and version; imports are fully validated and replace current data (undoable).
+12. Undo history is kept on the device (last 15 steps) and survives reloads.
+13. Cancelled classes and holidays are never counted. Marking a day as a holiday removes any attendance already logged on that date (undoable).
+14. The forecast assumes you attend (or skip) every remaining unmarked class and ignores future holidays you haven't entered yet.
+15. iOS Safari can clear site data for sites unused for about 7 days when not installed to the Home Screen. Installing it and exporting backups now and then are the safeguards.
+
+## Open questions
+
+- Can you share a timetable photo or screenshot (blur names if you like)? Tuning to your real layout will matter more than anything else.
+- Does your college count a cancelled class or a lab as one class or by hours? Labs here count as one class per slot.
+- Do you want theory and lab counted together per subject, or tracked as separate subjects (e.g. "DBMS" vs "DBMS Lab")? Currently they are separate if named separately.
+- Amber/green boundary: keep my reading (5 points above target), or make green start at the target?
+
+## How this was built
+
+You asked for one agent per role. I did the roles in sequence myself (architecture → calculations and tests first → parser/OCR with tests → UI → QA) rather than spawning separate agents, to keep the code consistent. No code reviewer or security-reviewer agent pass was run.

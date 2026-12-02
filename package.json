@@ -1,0 +1,2 @@
+{ "name": "attendance-tracker", "version": "1.0.0", "private": true, "type": "module",
+  "scripts": { "test": "node --test tests/", "icons": "node tools/make-icons.mjs", "serve": "python -m http.server 8080" } }

@@ -1,0 +1,186 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { emptyState, assignSlotIds, instancesBetween, computeStats, upcomingCounts, logKey, makeBackup, validateBackup } from '../js/model.js';
+import { weekday, addDays, toISO, fromISO } from '../js/dates.js';
+
+function sample() {
+  const s = emptyState();
+  s.settings.semStart = '2026-08-03'; // Monday
+  s.settings.semEnd = '2026-08-16';   // Sunday, two weeks
+  s.subjects = [{ id: 'm', name: 'Maths' }, { id: 'p', name: 'Physics Lab' }];
+  s.template = assignSlotIds([
+    { subjectId: 'm', day: 1, start: '09:00', end: '10:00', type: 'theory', room: '101' },
+    { subjectId: 'p', day: 1, start: '08:00', end: '10:00', type: 'lab', room: 'L2' },
+    { subjectId: 'm', day: 3, start: '11:00', end: '12:00', type: 'theory', room: '' },
+  ]);
+  return s;
+}
+
+test('dates: weekday and local arithmetic', () => {
+  assert.equal(weekday('2026-08-03'), 1);
+  assert.equal(weekday('2026-08-09'), 7);
+  assert.equal(addDays('2026-02-28', 1), '2026-03-01');
+  assert.equal(toISO(fromISO('2026-03-29')), '2026-03-29');
+});
+
+test('instances: generated per week, sorted by date then start', () => {
+  const inst = instancesBetween(sample(), '2026-08-01', '2026-08-31');
+  assert.equal(inst.length, 6); // (Mon: 2 + Wed: 1) x 2 weeks
+  assert.deepEqual(inst.map((i) => i.date + ' ' + i.start), [
+    '2026-08-03 08:00', '2026-08-03 09:00', '2026-08-05 11:00',
+    '2026-08-10 08:00', '2026-08-10 09:00', '2026-08-12 11:00',
+  ]);
+});
+test('instances: empty without semester dates', () => {
+  const s = sample(); s.settings.semEnd = null;
+  assert.equal(instancesBetween(s, '2026-08-01', '2026-08-31').length, 0);
+});
+
+test('totals always equal opening + logged', () => {
+  const s = sample();
+  s.opening.m = { attended: 10, held: 12, asOf: '2026-08-02' };
+  s.logs[logKey('2026-08-03', 'd1_0900')] = { sid: 'm', st: 'A' };
+  s.logs[logKey('2026-08-05', 'd3_1100')] = { sid: 'm', st: 'M' };
+  s.logs[logKey('2026-08-10', 'd1_0800')] = { sid: 'p', st: 'A' };
+  const st = computeStats(s);
+  assert.deepEqual([st.m.attended, st.m.held], [11, 14]);
+  assert.deepEqual([st.m.logged.attended, st.m.logged.held], [1, 2]);
+  assert.deepEqual([st.p.attended, st.p.held], [1, 1]);
+  for (const x of Object.values(st)) {
+    assert.equal(x.attended, x.opening.attended + x.logged.attended);
+    assert.equal(x.held, x.opening.held + x.logged.held);
+  }
+});
+
+test('upcoming counts exclude marked classes and the past', () => {
+  const s = sample();
+  s.logs[logKey('2026-08-10', 'd1_0900')] = { sid: 'm', st: 'A' };
+  const c = upcomingCounts(s, '2026-08-10');
+  assert.equal(c.m, 1); // only Wed 12th left (Mon 10th is marked)
+  assert.equal(c.p, 1);
+});
+
+test('slot ids are deterministic and unique', () => {
+  const a = assignSlotIds([{ day: 1, start: '09:00' }, { day: 1, start: '09:00' }]);
+  assert.deepEqual(a.map((x) => x.id), ['d1_0900', 'd1_0900_2']);
+});
+
+test('backup round-trips and validates', () => {
+  const s = sample();
+  s.opening.m = { attended: 3, held: 4, asOf: null };
+  s.logs[logKey('2026-08-03', 'd1_0900')] = { sid: 'm', st: 'A' };
+  const r = validateBackup(JSON.stringify(makeBackup(s)));
+  assert.ok(r.ok, r.errors.join('; '));
+  assert.deepEqual(r.state, s);
+});
+
+test('backup validation rejects bad files with clear messages', () => {
+  assert.match(validateBackup('{nope').errors[0], /not valid JSON/);
+  assert.match(validateBackup('[]').errors[0], /backup object/);
+  assert.match(validateBackup('{"app":"other"}').errors[0], /not a backup from this app/);
+  const good = makeBackup(sample());
+  const bad = (fn) => { const c = JSON.parse(JSON.stringify(good)); fn(c); return validateBackup(c); };
+  assert.match(bad((c) => { c.version = 9; }).errors[0], /Unsupported backup version/);
+  assert.ok(bad((c) => { c.data.settings.threshold = 70; }).errors.some((e) => /threshold/.test(e)));
+  assert.ok(bad((c) => { c.data.opening.m = { attended: 5, held: 2 }; }).errors.some((e) => /more than held/.test(e)));
+  assert.ok(bad((c) => { c.data.template[0].subjectId = 'zzz'; }).errors.some((e) => /unknown subject/.test(e)));
+  assert.ok(bad((c) => { c.data.template[0].start = '25:00'; }).errors.some((e) => /HH:MM/.test(e)));
+  assert.ok(bad((c) => { c.data.logs['2026-08-03|x'] = { sid: 'm', st: 'Z' }; }).errors.some((e) => /bad status/.test(e)));
+  assert.ok(bad((c) => { c.data.settings.semStart = '2026-13-40'; }).errors.some((e) => /semStart/.test(e)));
+});
+
+import { trendSeries, crossingForecast, skipDayPlan } from '../js/model.js';
+import { meets } from '../js/calc.js';
+
+test('holidays and cancelled classes count as nothing and are not upcoming', () => {
+  const s = sample();
+  s.holidays['2026-08-10'] = 'Holiday';
+  s.logs[logKey('2026-08-05', 'd3_1100')] = { sid: 'm', st: 'C' };
+  const inst = instancesBetween(s, '2026-08-01', '2026-08-31');
+  assert.equal(inst.find((i) => i.date === '2026-08-10' && i.slotId === 'd1_0900').status, 'H');
+  assert.equal(inst.find((i) => i.date === '2026-08-05').status, 'C');
+  const st = computeStats(s);
+  assert.deepEqual([st.m.held, st.p.held], [0, 0]);
+  assert.equal(upcomingCounts(s, '2026-08-01').m, 2); // Maths: Aug 3, 5, 10, 12 minus cancelled (5) and holiday (10)
+});
+
+test('extra classes appear on their date, log like normal ones, and ignore semester bounds', () => {
+  const s = sample();
+  s.extras.push({ id: 'x1', date: '2026-09-01', subjectId: 'p', start: '14:00', end: '15:00', type: 'lab', room: '' });
+  const inst = instancesBetween(s, '2026-09-01', '2026-09-01');
+  assert.equal(inst.length, 1);
+  assert.equal(inst[0].extra, true);
+  s.logs[logKey('2026-09-01', 'x1')] = { sid: 'p', st: 'A' };
+  assert.deepEqual([computeStats(s).p.attended, computeStats(s).p.held], [1, 1]);
+});
+
+test('older backups without the new fields still import with safe defaults', () => {
+  const old = makeBackup(sample());
+  delete old.data.holidays; delete old.data.extras;
+  for (const k of ['eligibleAt', 'lastBackup', 'backupSnooze']) delete old.data.settings[k];
+  const r = validateBackup(old);
+  assert.ok(r.ok, r.errors.join(';'));
+  assert.deepEqual(r.state.holidays, {});
+  assert.deepEqual(r.state.extras, []);
+  assert.equal(r.state.settings.eligibleAt, null);
+});
+
+test('new fields round-trip and bad ones are rejected', () => {
+  const s = sample();
+  s.holidays['2026-08-10'] = 'Diwali'; s.settings.eligibleAt = 75;
+  s.extras.push({ id: 'x1', date: '2026-08-04', subjectId: 'm', start: '14:00', end: '15:00', type: 'theory', room: '5' });
+  s.logs[logKey('2026-08-04', 'x1')] = { sid: 'm', st: 'C' };
+  const r = validateBackup(makeBackup(s));
+  assert.ok(r.ok, r.errors.join(';'));
+  assert.deepEqual(r.state, s);
+  const bad = JSON.parse(JSON.stringify(makeBackup(s)));
+  bad.data.settings.eligibleAt = 150;
+  assert.ok(validateBackup(bad).errors.some((e) => /eligibility/.test(e)));
+  const bad2 = JSON.parse(JSON.stringify(makeBackup(s)));
+  bad2.data.extras[0].start = '16:00';
+  assert.ok(validateBackup(bad2).errors.some((e) => /Extra class/.test(e)));
+});
+
+test('trendSeries: running percentage per logged date, opening as base, cancelled ignored', () => {
+  const s = sample();
+  s.opening.m = { attended: 8, held: 10, asOf: null };
+  s.logs[logKey('2026-08-03', 'd1_0900')] = { sid: 'm', st: 'M' };
+  s.logs[logKey('2026-08-05', 'd3_1100')] = { sid: 'm', st: 'C' };
+  s.logs[logKey('2026-08-10', 'd1_0900')] = { sid: 'm', st: 'A' };
+  const t = trendSeries(s, 'm');
+  assert.deepEqual(t.map((p) => [p.date, p.att, p.held]), [['2026-08-03', 8, 11], ['2026-08-10', 9, 12]]);
+  assert.equal(t[1].pct, 75);
+});
+
+test('crossingForecast: drop date, safe, recover date, unreachable (hand-worked)', () => {
+  const s = sample(); // Maths: Mon 09:00 and Wed 11:00 each week; semester 3-16 Aug (4 Maths classes)
+  s.opening.m = { attended: 15, held: 20, asOf: null }; // 75% exactly
+  // missing every class: 15/21=71.4 -> drops at the first upcoming class
+  assert.deepEqual(crossingForecast(s, 'm', '2026-08-03'), { kind: 'drop', date: '2026-08-03', count: 1 });
+  s.opening.m = { attended: 18, held: 20, asOf: null }; // 90%: 18/21=85.7,18/22=81.8,18/23=78.3,18/24=75.0 (still >=75) -> safe
+  assert.deepEqual(crossingForecast(s, 'm', '2026-08-03'), { kind: 'safe' });
+  s.opening.m = { attended: 13, held: 20, asOf: null }; // 65%: attend all: 14/21=66.7,15/22=68.2,16/23=69.6,17/24=70.8 -> unreachable
+  assert.deepEqual(crossingForecast(s, 'm', '2026-08-03'), { kind: 'unreachable' });
+  s.opening.m = { attended: 14, held: 19, asOf: null }; // 73.7%: 15/20 = 75% after first class
+  assert.deepEqual(crossingForecast(s, 'm', '2026-08-03'), { kind: 'recover', date: '2026-08-03', count: 1 });
+  assert.equal(crossingForecast(s, 'p', '2026-08-03'), null); // nothing held
+});
+
+test('skipDayPlan: per-subject effect of skipping a whole day', () => {
+  const s = sample();
+  s.opening.m = { attended: 30, held: 40, asOf: null }; // 75%: skipping 1 -> 30/41 = 73.2 not ok
+  s.opening.p = { attended: 38, held: 40, asOf: null }; // skipping 2 hours? one lab class -> 38/41 = 92.7 ok
+  const plan = skipDayPlan(s, '2026-08-03'); // Monday: Maths 09:00 + Physics Lab 08:00
+  const m = plan.items.find((i) => i.subjectId === 'm'), p = plan.items.find((i) => i.subjectId === 'p');
+  assert.equal(m.ok, false); assert.ok(Math.abs(m.after - 73.1707) < 1e-3);
+  assert.equal(p.ok, true);
+  assert.equal(plan.allOk, false);
+  s.holidays['2026-08-03'] = 'x';
+  assert.equal(skipDayPlan(s, '2026-08-03').empty, true);
+});
+
+test('meets uses integer maths', () => {
+  assert.equal(meets(30, 40, 75), true);
+  assert.equal(meets(29, 40, 75), false);
+  assert.equal(meets(0, 0, 75), false);
+});
