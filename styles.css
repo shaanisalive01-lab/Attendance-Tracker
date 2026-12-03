@@ -250,3 +250,28 @@ a { color: var(--primary); }
 .tab { font-size: .7rem; } .tab .pill { width: 48px; }
 
 .chip.moved { background: var(--amber-bg); color: var(--amber-tx); margin-top: 6px; white-space: normal; }
+
+/* Home, calmer: one strong element (the countdown), open sections, no box around each */
+.hero { margin-bottom: 8px; }
+.hero-foot { display: flex; justify-content: space-between; font-size: .85rem; color: var(--muted); margin: 10px 2px 4px; }
+.pct-small { font-weight: 600; color: var(--text); }
+.bar.thin { height: 6px; margin: 0 0 4px; }
+.hsec { margin-top: 28px; }
+.htitle { display: flex; align-items: center; gap: 6px; font-size: .95rem; font-weight: 600; color: var(--muted); margin: 0 0 10px; }
+.hrow { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; } .hrow .htitle { margin: 0; }
+.pick .subj { font-size: 1.25rem; } .pick .hint { margin: 2px 0 10px; }
+.plan-form { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; }
+.hlist { list-style: none; margin: 0; padding: 0; }
+.hlist li { display: flex; gap: 14px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--line); }
+.hlist li:first-child { border-top: 0; padding-top: 2px; }
+.grow { flex: 1; min-width: 0; }
+.dleft { width: 44px; text-align: center; flex: none; } .dleft b { display: block; font-size: 1.35rem; line-height: 1.1; font-variant-numeric: tabular-nums; } .dleft small { color: var(--muted); font-size: .72rem; }
+.meter { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-top: 8px; max-width: 260px; }
+.meter button { min-height: 28px; min-width: 0; padding: 0; border-radius: 6px; border: 0; }
+.meter .seg-off { background: var(--surface-2); } .meter .seg-on { background: var(--primary); }
+.meter.small button { min-height: 22px; }
+.meter button:focus-visible { outline-offset: 1px; }
+.meter-label { font-size: .78rem; color: var(--muted); margin-top: 4px; }
+.button-link, button.link { min-height: 40px; padding: 0 8px; color: var(--primary); font-weight: 600; }
+#panel-home .chip { flex: none; }
+.meter .seg-zero { background: transparent; box-shadow: inset 0 0 0 2px var(--primary); }

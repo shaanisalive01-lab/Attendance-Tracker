@@ -3,6 +3,9 @@ import { eachDate, isISODate, timeToMin, weekday } from './dates.js';
 import { validateProfile, hasProfile } from './profile.js';
 
 export const SCHEMA_VERSION = 1;
+// Backup files are stamped 2 since exams were added: app versions from before that refuse them with a clear
+// error instead of importing them and silently dropping the exams. Version 1 files still import.
+export const BACKUP_VERSION = 2;
 export const THRESHOLDS = [65, 75, 85];
 export const TYPES = ['theory', 'lab', 'tutorial'];
 export const FREE = 'free'; // a free period (LG, LIB, ...): has a time slot but no subject and is never counted
@@ -127,7 +130,7 @@ export function findSubject(state, name) {
 // ---------- backup envelope + validation ----------
 /** Personal info is added only when the caller passes a profile (the user ticked "include"). */
 export function makeBackup(state, profile = null) {
-  const b = { app: APP_ID, version: SCHEMA_VERSION, exportedAt: new Date().toISOString(), data: state };
+  const b = { app: APP_ID, version: BACKUP_VERSION, exportedAt: new Date().toISOString(), data: state };
   if (hasProfile(profile)) b.profile = validateProfile(profile).value ?? undefined;
   return b;
 }
@@ -145,7 +148,7 @@ export function validateBackup(raw) {
   }
   if (!isObj(obj)) return { ok: false, errors: ['The file does not contain a backup object.'], state: null };
   if (obj.app !== APP_ID) return { ok: false, errors: ['This is not a backup from this app (missing app marker).'], state: null };
-  if (obj.version !== SCHEMA_VERSION) return { ok: false, errors: [`Unsupported backup version ${String(obj.version)} (expected ${SCHEMA_VERSION}).`], state: null };
+  if (obj.version !== 1 && obj.version !== BACKUP_VERSION) return { ok: false, errors: [`Unsupported backup version ${String(obj.version)}. Update the app (close and reopen it while online) and try again.`], state: null };
   let profile = null;
   if (obj.profile !== undefined) {
     const pr = validateProfile(obj.profile);

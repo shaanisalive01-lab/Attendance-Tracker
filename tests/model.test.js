@@ -414,3 +414,11 @@ test('moved, swapped and replaced classes remember where they came from; origina
   d.logs[logKey('2026-08-03', 'd1_0900')] = { sid: 'm', st: 'C' };
   assert.equal(day(d).length, 2);
 });
+
+test('backups are stamped version 2; version 1 files still import', () => {
+  const b = makeBackup(sample());
+  assert.equal(b.version, 2);
+  assert.ok(validateBackup(b).ok);
+  assert.ok(validateBackup({ ...b, version: 1 }).ok, 'older files still load');
+  assert.match(validateBackup({ ...b, version: 3 }).errors[0], /Update the app/);
+});
