@@ -307,3 +307,21 @@ test('mergeSubjects moves slots, one-offs, marks and opening balance, keeps clas
   assert.equal(mergeSubjects(d, 'm', 'm'), false);
   assert.equal(mergeSubjects(d, 'zz', 'm'), false);
 });
+
+test('classes covered by an opening balance show as already marked (R) and never count twice', () => {
+  const s = sample(); // semester 3-16 Aug; Maths Mon 09:00 + Wed 11:00, Physics Lab Mon 08:00
+  s.opening.m = { attended: 10, held: 12, asOf: '2026-08-05' };
+  const inst = instancesBetween(s, '2026-08-03', '2026-08-12');
+  const st = (date, sid) => inst.filter((i) => i.date === date && i.subjectId === sid).map((i) => i.status);
+  assert.deepEqual(st('2026-08-03', 'm'), ['R']);
+  assert.deepEqual(st('2026-08-05', 'm'), ['R'], 'the as-of day itself is covered');
+  assert.deepEqual(st('2026-08-10', 'm'), [null], 'after the as-of date it is open again');
+  assert.deepEqual(st('2026-08-03', 'p'), [null], 'subjects without an opening balance are untouched');
+  // a real mark on a covered day still wins (it is shown as what it is)
+  s.logs[logKey('2026-08-03', 'd1_0900')] = { sid: 'm', st: 'A' };
+  assert.equal(instancesBetween(s, '2026-08-03', '2026-08-03').find((i) => i.subjectId === 'm').status, 'A');
+  // totals are the opening balance plus real marks only
+  assert.deepEqual([computeStats(s).m.attended, computeStats(s).m.held], [11, 13]);
+  assert.equal(upcomingCounts(s, '2026-08-03').m, 2, 'only the unmarked classes after the as-of date are upcoming');
+  assert.ok(!canRelocate({ status: 'R' }), 'already-marked classes cannot be swapped');
+});

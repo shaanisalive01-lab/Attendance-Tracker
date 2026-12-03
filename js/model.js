@@ -46,13 +46,15 @@ const sortInst = (a, b) =>
  * Dated class instances between from..to (inclusive); sorted by date then start.
  * Template classes are clipped to the semester; one-off extras are not.
  * Free periods are left out unless opts.free is true (so they are never counted anywhere).
- * status: 'A' | 'M' | 'C' (cancelled) | 'H' (holiday, derived) | null (not marked)
+ * status: 'A' | 'M' | 'C' (cancelled) | 'H' (holiday, derived) | 'R' (already counted in the opening balance, derived) | null (not marked)
  */
 export function instancesBetween(state, from, to, opts = {}) {
   const { semStart, semEnd } = state.settings;
   const hol = state.holidays || {};
   const out = [];
-  const statusOf = (date, slotId) => state.logs[logKey(date, slotId)]?.st ?? (hol[date] !== undefined ? 'H' : null);
+  // 'R' = already counted in the subject's opening balance (its totals run up to opening.asOf), so it is shown as marked
+  const recorded = (date, sid) => { const asOf = state.opening?.[sid]?.asOf; return !!asOf && date <= asOf; };
+  const statusOf = (date, slotId, sid) => state.logs[logKey(date, slotId)]?.st ?? (hol[date] !== undefined ? 'H' : recorded(date, sid) ? 'R' : null);
   if (semStart && semEnd) {
     const lo = from > semStart ? from : semStart;
     const hi = to < semEnd ? to : semEnd;
@@ -68,13 +70,13 @@ export function instancesBetween(state, from, to, opts = {}) {
             if (opts.free) out.push({ date, slotId: s.id, subjectId: '', start: s.start, end: s.end, room: '', type: FREE, label: s.label || 'Free', status: null, extra: false, free: true });
             continue;
           }
-          out.push({ date, slotId: s.id, subjectId: s.subjectId, start: s.start, end: s.end, room: s.room, type: s.type, status: statusOf(date, s.id), extra: false });
+          out.push({ date, slotId: s.id, subjectId: s.subjectId, start: s.start, end: s.end, room: s.room, type: s.type, status: statusOf(date, s.id, s.subjectId), extra: false });
         }
       }
     }
   }
   for (const e of state.extras || []) {
-    if (e.date >= from && e.date <= to) out.push({ date: e.date, slotId: e.id, subjectId: e.subjectId, start: e.start, end: e.end, room: e.room, type: e.type, status: statusOf(e.date, e.id), extra: true });
+    if (e.date >= from && e.date <= to) out.push({ date: e.date, slotId: e.id, subjectId: e.subjectId, start: e.start, end: e.end, room: e.room, type: e.type, status: statusOf(e.date, e.id, e.subjectId), extra: true });
   }
   return out.sort(sortInst);
 }

@@ -12,8 +12,10 @@ function shift(m, n) { const [y, mo] = m.split('-').map(Number); const d = new D
 const daysIn = (m) => { const [y, mo] = m.split('-').map(Number); return new Date(y, mo, 0).getDate(); };
 
 function dayState(list) {
-  const real = list.filter((i) => i.status !== 'C');
   if (!list.length) return { k: 'empty' };
+  const counted = list.filter((i) => i.status !== 'C' && i.status !== 'H');
+  if (counted.length && counted.every((i) => i.status === 'R')) return { k: 'recorded' };
+  const real = list.filter((i) => i.status !== 'C' && i.status !== 'R');
   if (list.every((i) => i.status === 'H')) return { k: 'holiday' };
   if (!real.length) return { k: 'cancelled' };
   const a = real.filter((i) => i.status === 'A').length, m = real.filter((i) => i.status === 'M').length, n = real.filter((i) => i.status === null).length;
@@ -22,8 +24,8 @@ function dayState(list) {
   if (a === 0 && n === 0) return { k: 'none' };
   return { k: 'mixed' };
 }
-const LABEL = { all: 'all attended', none: 'all missed', mixed: 'mixed', todo: 'not marked', holiday: 'holiday', cancelled: 'no class', empty: 'no classes' };
-const MARK = { all: 'check', none: 'x', mixed: 'minus' };
+const LABEL = { recorded: 'already marked (in your totals)', all: 'all attended', none: 'all missed', mixed: 'mixed', todo: 'not marked', holiday: 'holiday', cancelled: 'no class', empty: 'no classes' };
+const MARK = { all: 'check', none: 'x', mixed: 'minus', recorded: 'check' };
 
 export function openCalendar(month, back = null) {
   ym = month || todayISO().slice(0, 7);
@@ -50,7 +52,7 @@ function draw(back) {
       <button type="button" class="icon-btn" data-sact="next" aria-label="Next month">${icon('chevron-right', { size: 22 })}</button></div>
       <div class="calgrid" role="group" aria-label="${esc(title)}">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((x) => `<small class="dow">${x}</small>`).join('')}${cells.join('')}</div>
       <ul class="legend"><li><i class="sw all"></i>${icon('check', { size: 12 })} All attended</li><li><i class="sw mixed"></i>${icon('minus', { size: 12 })} Mixed</li><li><i class="sw none"></i>${icon('x', { size: 12 })} All missed</li>
-        <li><i class="sw todo"></i> Not marked</li><li><i class="sw holiday"></i> Holiday or no class</li></ul>`,
+        <li><i class="sw todo"></i> Not marked</li><li><i class="sw recorded"></i>${icon('check', { size: 12 })} Already marked</li><li><i class="sw holiday"></i> Holiday or no class</li></ul>`,
     acts: {
       prev: () => { ym = shift(ym, -1); draw(back); }, next: () => { ym = shift(ym, 1); draw(back); },
       open: (el) => { ctx.ui.date = el.dataset.date; ctx.render(); ctx.closeSheet(); ctx.goTo(1); },

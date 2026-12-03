@@ -96,7 +96,7 @@ const holidayCard = (d) => store.state.holidays[d] !== undefined
     <button type="button" data-act="holiday" data-date="${d}">Remove holiday</button></div></div>` : '';
 
 const STATUS_CHIP = {
-  A: ['green', 'check', 'Attended'], M: ['red', 'x', 'Missed'], C: ['none', 'minus', 'No class'], H: ['none', 'minus', 'Holiday'],
+  A: ['green', 'check', 'Attended'], M: ['red', 'x', 'Missed'], C: ['none', 'minus', 'No class'], H: ['none', 'minus', 'Holiday'], R: ['type', 'check', 'Already marked'],
 };
 const statusChip = (st) => (st ? `<span class="chip ${STATUS_CHIP[st][0]}">${icon(STATUS_CHIP[st][1], { size: 14 })}${STATUS_CHIP[st][2]}</span>` : '');
 
@@ -168,6 +168,11 @@ function renderAttendance() {
       const st = stats[i.subjectId];
       const name = subjectName(i.subjectId);
       const locked = i.status === 'H';
+      if (i.status === 'R') {
+        const asOf = store.state.opening[i.subjectId]?.asOf;
+        return `<div class="card recorded" role="group" aria-label="${esc(name)}, ${fmtTime(i.start)}, already marked"><div class="row-top"><div><div class="time">${fmtTime(i.start)} – ${fmtTime(i.end)}</div><div class="subj">${esc(name)}</div></div><span class="chip type">${icon('check', { size: 14 })}Already marked</span></div>
+          <p class="hint" style="margin:8px 0 0">Counted in your attendance totals up to ${esc(formatDay(asOf))}. To change it, edit the totals in Previous attendance.</p></div>`;
+      }
       if (i.status === 'C') return `<div class="card cancelled"><div class="row-top"><div><div class="time">${fmtTime(i.start)} – ${fmtTime(i.end)}</div><div class="subj">${esc(name)}</div></div><span class="chip none">${icon('minus', { size: 14 })}No class</span></div><div class="actions"><button type="button" data-act="mark" data-date="${i.date}" data-slot="${esc(i.slotId)}" data-st="N" aria-label="Restore ${esc(name)} at ${fmtTime(i.start)}">Restore this class</button></div></div>`;
       const btn = (code, text, ic) => `<button type="button" data-act="mark" data-fk="m:${i.slotId}:${code}" data-date="${i.date}" data-slot="${esc(i.slotId)}" data-st="${code}"
         aria-pressed="${(i.status ?? 'N') === code}" aria-label="${esc(name)} ${fmtTime(i.start)}: ${text}">${icon(ic, { size: 20 })}${text}</button>`;

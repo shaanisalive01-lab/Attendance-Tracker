@@ -106,6 +106,7 @@ function rangeHtml() {
     const warn = s.subjects.filter((x) => s.opening[x.id]?.asOf && s.opening[x.id].asOf >= range.from).map((x) => x.name);
     const days = [...new Set(insts.map((i) => i.date))];
     list = `${warn.length ? `<p class="assume"><strong>Possible double counting:</strong> the opening balance for ${esc(warn.join(', '))} already covers dates inside this range. Marking them here adds to it.</p>` : ''}
+      ${range.recorded ? `<p class="assume">${range.recorded} class${range.recorded === 1 ? ' is' : 'es are'} already marked through your subject totals, so ${range.recorded === 1 ? 'it is' : 'they are'} not listed here.</p>` : ''}
       <div class="card"><strong>Mark everything in this range</strong><p class="hint">Holidays? Set those days to “Clear” after.</p>
       <div class="grid3"><button type="button" data-sact="all" data-v="A">All attended</button><button type="button" data-sact="all" data-v="M">All missed</button><button type="button" data-sact="all" data-v="N">Clear all</button></div></div>
       ${days.length ? days.map((date) => `<div class="daybox"><h3><span>${esc(formatLong(date))}</span><span class="mini">
@@ -133,7 +134,9 @@ function showRange() {
   else if ([...eachDate(range.from, range.to)].length > 400) errs.push('Choose a range of at most 400 days.');
   range.errors = errs;
   if (errs.length) { range.insts = null; draw(true); focusErrors(); return; }
-  range.insts = instancesBetween(ctx.store.state, range.from, range.to);
+  const all = instancesBetween(ctx.store.state, range.from, range.to);
+  range.recorded = all.filter((i) => i.status === 'R').length; // already counted in opening totals: not markable here
+  range.insts = all.filter((i) => i.status !== 'R');
   range.marks = Object.fromEntries(range.insts.map((i) => [logKey(i.date, i.slotId), i.status ?? 'N']));
   draw(true);
 }

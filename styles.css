@@ -223,3 +223,8 @@ a { color: var(--primary); }
 .chip.live { background: var(--primary); color: var(--on-primary); }
 .quick { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: var(--s2); }
 .quick button { min-height: 44px; font-size: .86rem; padding: 0 8px; }
+
+/* already marked through opening totals */
+.card.recorded { background: var(--surface-2); border-color: transparent; padding-block: 12px; }
+.cal.recorded { background: var(--primary-soft); color: var(--primary); border-color: transparent; }
+.sw.recorded { background: var(--primary-soft); border-color: var(--primary); }
