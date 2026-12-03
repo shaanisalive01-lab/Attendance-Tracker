@@ -173,7 +173,18 @@ function openAbout() {
       <li>Can still miss = floor(attended × 100 ÷ target − held).</li>
       <li>Classes to attend in a row = ceil((target × held − 100 × attended) ÷ (100 − target)).</li>
       <li>Colours: green is at least 5 points above your target, amber is from the target up to 5 points above, red is below it.</li></ul></div>
-    <div class="card"><h3>Not official</h3><p>The target is your own setting (65, 75 or 85). It is not claimed to be an official VTU rule. Confirm the rule with your college. Holidays and cancelled classes count only if you mark them, so leave those as “Not yet”.</p></div>`,
+    <div class="card"><h3>App version</h3><p class="small" style="margin-top:0">Updates arrive by themselves when you open the app online. If something still looks old, this reloads the newest version. Your data is not touched.</p>
+      <button type="button" data-sact="update">${icon('history', { size: 18 })}Get the latest version</button></div>
+        <div class="card"><h3>Not official</h3><p>The target is your own setting (65, 75 or 85). It is not claimed to be an official VTU rule. Confirm the rule with your college. Holidays and cancelled classes count only if you mark them, so leave those as “Not yet”.</p></div>`,
+    acts: {
+      update: async () => {
+        try {
+          for (const r of (await navigator.serviceWorker?.getRegistrations?.()) || []) await r.unregister();
+          for (const k of (await caches?.keys?.()) || []) await caches.delete(k);
+        } catch { /* nothing cached: just reload */ }
+        location.reload();
+      },
+    },
   });
 }
 

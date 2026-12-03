@@ -1,5 +1,5 @@
 // Offline shell + runtime cache for the OCR libraries (downloaded once, then reused).
-const VERSION = 'v4';
+const VERSION = 'v5';
 const SHELL = `shell-${VERSION}`;
 const RUNTIME = `runtime-${VERSION}`;
 const FILES = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'icons/icon-192.png?v=2', 'icons/icon-512.png?v=2', 'icons/apple-touch-icon.png?v=2',
@@ -17,7 +17,8 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin === location.origin) {
     // network-first so updates arrive, fall back to cache offline
-    e.respondWith(fetch(req).then((r) => { const cp = r.clone(); caches.open(SHELL).then((c) => c.put(req, cp)); return r; })
+    // always ask the server whether the file changed (no 10-minute browser cache), so updates show on the next open
+    e.respondWith(fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }).then((r) => { if (r.ok) { const cp = r.clone(); caches.open(SHELL).then((c) => c.put(req, cp)); } return r; })
       .catch(() => caches.match(req, { ignoreSearch: true }).then((m) => m || caches.match('index.html'))));
   } else if (url.hostname === 'cdn.jsdelivr.net' || url.hostname === 'tessdata.projectnaptha.com') {
     e.respondWith(caches.match(req).then((m) => m || fetch(req).then((r) => { if (r.ok) { const cp = r.clone(); caches.open(RUNTIME).then((c) => c.put(req, cp)); } return r; })));
