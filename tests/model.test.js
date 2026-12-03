@@ -422,3 +422,46 @@ test('backups are stamped version 2; version 1 files still import', () => {
   assert.ok(validateBackup({ ...b, version: 1 }).ok, 'older files still load');
   assert.match(validateBackup({ ...b, version: 3 }).errors[0], /Update the app/);
 });
+
+import { normalizePlan, studySuggestions } from '../js/model.js';
+
+test('study to-do: old single plans become one task; tasks are cleaned and capped', () => {
+  assert.deepEqual(normalizePlan({ when: '19:00', where: 'Library', what: 'Revise Maths', done: true }),
+    { tasks: [{ id: 't0', text: 'Revise Maths', sid: '', mins: 25, done: true }] });
+  const p = normalizePlan({ tasks: [{ id: 'a', text: '  Do   problems ', sid: 'm', mins: 45 }, { id: 'b', text: '', mins: 25 }, { id: 'c', text: 'x', sid: 'nope', mins: 7 }] }, new Set(['m']));
+  assert.deepEqual(p.tasks.map((t) => [t.text, t.sid, t.mins, t.done]), [['Do problems', 'm', 45, false], ['x', '', 25, false]]);
+  assert.equal(normalizePlan({ tasks: Array.from({ length: 20 }, (_, i) => ({ text: `t${i}` })) }).tasks.length, 8);
+});
+
+test('streak counts a day once any task on it is done', () => {
+  const s = sample();
+  s.plans = {
+    '2026-12-01': { tasks: [{ id: 'a', text: 'x', done: true }, { id: 'b', text: 'y', done: false }] },
+    '2026-12-02': { tasks: [{ id: 'a', text: 'x', done: true }] },
+    '2026-12-03': { tasks: [{ id: 'a', text: 'x', done: false }] },
+  };
+  assert.equal(planStreak(s, '2026-12-03'), 2);
+  s.plans['2026-12-03'].tasks[0].done = true;
+  assert.equal(planStreak(s, '2026-12-03'), 3);
+});
+
+test('task plans round-trip through backups', () => {
+  const s = withExams();
+  s.plans = { '2026-12-03': { tasks: [{ id: 'a', text: 'Test yourself on Maths', sid: 'm', mins: 25, done: false }] } };
+  const r = validateBackup(makeBackup(s));
+  assert.ok(r.ok, r.errors.join(';'));
+  assert.deepEqual(r.state.plans, s.plans);
+});
+
+test('suggestions: up to 3, different subjects, most-needed first, lab gets a lab task', () => {
+  const s = withExams(); // Maths (ready 1, 16 days), Chem (ready 4, 18 days), Chem lab (ready 0, 24 days)
+  const sug = studySuggestions(s, '2026-12-03', '08:00', (id) => id);
+  assert.equal(sug.length, 3);
+  assert.match(sug[0].text, /Maths/);
+  assert.equal(sug[0].sid, 'm');
+  assert.match(sug[1].text, /Chem lab procedure/);
+  assert.match(sug[2].text, /Chemistry/);
+  assert.ok(sug.every((x) => [15, 25, 45].includes(x.mins)));
+  assert.notEqual(studySuggestions(s, '2026-12-04')[0].text, sug[0].text, 'rotates day to day');
+  assert.deepEqual(studySuggestions(sample(), '2026-12-03'), []);
+});

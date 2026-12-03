@@ -27,7 +27,7 @@ export const emptyState = () => ({
   holidays: {},  // { 'YYYY-MM-DD': 'label' } whole-day no-class
   extras: [],    // one-off classes: {id,date,subjectId,start,end,type,room}
   exams: [],     // {id,kind,series,title,code,subjectId,date,start,end,readiness(0-4)}
-  plans: {},     // study plan per day: {'YYYY-MM-DD': {when:'HH:MM', where, what, done}}
+  plans: {},     // study to-do per day: {'YYYY-MM-DD': {tasks:[{id,text,sid,mins,done}]}}
 });
 
 export const newId = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-3);
@@ -229,7 +229,7 @@ export function validateBackup(raw) {
   else exams.forEach((e, i) => { const r = checkExam(e, ids); if (r) errors.push(`Exam #${i + 1}: ${r}`); });
   const plans = d.plans ?? {};
   if (!isObj(plans)) errors.push('Study plans must be an object.');
-  else for (const [k, v] of Object.entries(plans)) if (!isISODate(k) || !isObj(v) || (v.when && !TIME_RE.test(v.when))) errors.push(`Study plan for "${k}" is malformed.`);
+  else for (const [k, v] of Object.entries(plans)) if (!isISODate(k) || !isObj(v) || (v.tasks != null && !Array.isArray(v.tasks))) errors.push(`Study plan for "${k}" is malformed.`);
 
   if (errors.length) return { ok: false, errors: errors.slice(0, 20), state: null };
   // Rebuild from known fields only (drop anything unexpected).
@@ -243,7 +243,7 @@ export function validateBackup(raw) {
     holidays: Object.fromEntries(Object.entries(hol).map(([k, v]) => [k, v])),
     extras: extras.map((e) => ({ id: e.id, date: e.date, subjectId: e.subjectId, start: e.start, end: e.end, type: e.type, room: e.room, ...(e.origin ? { origin: { kind: e.origin.kind, slotId: e.origin.slotId, start: e.origin.start, withSid: typeof e.origin.withSid === 'string' ? e.origin.withSid : '' } } : {}) })),
     exams: exams.map(cleanExam),
-    plans: Object.fromEntries(Object.entries(plans).map(([k, v]) => [k, { when: v.when || '', where: String(v.where || '').slice(0, 60), what: String(v.what || '').slice(0, 120), done: !!v.done }])),
+    plans: Object.fromEntries(Object.entries(plans).map(([k, v]) => [k, normalizePlan(v, ids)])),
   };
   return { ok: true, errors: [], state, profile };
 }
@@ -467,7 +467,59 @@ export function revisionPick(state, today, nowHHMM = '00:00') {
 /** Consecutive days, ending today or yesterday, whose study plan was marked done. */
 export function planStreak(state, today) {
   const plans = state.plans || {};
-  let d = plans[today]?.done ? today : addDaysISO(today, -1), n = 0;
-  while (plans[d]?.done) { n++; d = addDaysISO(d, -1); }
+  const did = (day) => (plans[day]?.tasks || []).some((t) => t.done) || plans[day]?.done === true;
+  let d = did(today) ? today : addDaysISO(today, -1), n = 0;
+  while (did(d)) { n++; d = addDaysISO(d, -1); }
   return n;
+}
+
+// ---------- study to-do ----------
+export const MAX_TASKS = 8;
+const TASK_MINS = [15, 25, 45, 60, 90];
+
+/** A day's plan as {tasks}; an older single plan ({what, done}) becomes one task. Unknown subjects are dropped. */
+export function normalizePlan(v, subjectIds = null) {
+  const okSid = (sid) => (typeof sid === 'string' && sid && (!subjectIds || subjectIds.has(sid)) ? sid : '');
+  if (Array.isArray(v?.tasks)) {
+    return { tasks: v.tasks.filter((t) => t && typeof t.text === 'string' && t.text.trim()).slice(0, MAX_TASKS).map((t, i) => ({
+      id: typeof t.id === 'string' && t.id ? t.id.slice(0, 40) : `t${i}`,
+      text: t.text.replace(/\s+/g, ' ').trim().slice(0, 120),
+      sid: okSid(t.sid),
+      mins: TASK_MINS.includes(t.mins) ? t.mins : 25,
+      done: !!t.done,
+    })) };
+  }
+  const what = String(v?.what || '').trim();
+  return { tasks: what ? [{ id: 't0', text: what.slice(0, 120), sid: '', mins: 25, done: !!v.done }] : [] };
+}
+
+/**
+ * Up to 3 suggested study tasks for today, built from the papers that most need time.
+ * Each uses a technique that beats rereading: testing yourself, practice problems, or explaining out loud.
+ * Subjects alternate (interleaving) and the suggestions rotate by date so they don't repeat daily.
+ */
+export function studySuggestions(state, today, nowHHMM = '00:00', subjectName = (id) => id) {
+  const ups = upcomingExams(state, today, nowHHMM).filter((e) => e.date > today);
+  if (!ups.length) return [];
+  const scored = ups.map((e) => ({ e, score: (5 - (e.readiness ?? 0)) / (studyDaysBefore(state, today, e.date) + 1) }))
+    .sort((a, b) => b.score - a.score);
+  const seen = new Set(), picks = [];
+  for (const { e } of scored) {
+    const key = e.subjectId || e.code || e.title;
+    if (seen.has(key)) continue;
+    seen.add(key); picks.push(e);
+    if (picks.length === 3) break;
+  }
+  const day = Number(today.slice(8, 10));
+  const recipes = [
+    (n) => ({ text: `Test yourself on ${n} without notes, then check what you missed`, mins: 25 }),
+    (n) => ({ text: `Do 10 ${n} practice questions, timed`, mins: 45 }),
+    (n) => ({ text: `Explain one ${n} topic out loud, as if teaching a friend`, mins: 15 }),
+  ];
+  const labRecipe = (n) => ({ text: `Run through the ${n} procedure and likely viva questions from memory`, mins: 25 });
+  return picks.map((e, i) => {
+    const n = e.title || subjectName(e.subjectId) || e.code;
+    const r = e.kind === 'lab' ? labRecipe(n) : recipes[(day + i) % recipes.length](n);
+    return { ...r, sid: e.subjectId || '', examId: e.id };
+  });
 }

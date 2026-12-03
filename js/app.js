@@ -3,7 +3,7 @@ import { ctx, esc, fmtPct, STATUS_TEXT } from './ctx.js';
 import { createStore } from './store.js';
 import { addDays, formatLong, formatDay, fmtTime, todayISO, isISODate, weekday } from './dates.js';
 import { icon } from './icons.js';
-import { computeStats, instancesBetween, upcomingCounts, logKey, trendSeries, crossingForecast, canRelocate, timeState, minutesBetween, inWords, hideReplaced, undoChange } from './model.js';
+import { normalizePlan, MAX_TASKS, newId, computeStats, instancesBetween, upcomingCounts, logKey, trendSeries, crossingForecast, canRelocate, timeState, minutesBetween, inWords, hideReplaced, undoChange } from './model.js';
 import { percent, skipAllowance, recovery, statusOf, meets } from './calc.js';
 import { initSheets, openMenu, openBunk, openSkip, openTimetable, openSettings, openBackup } from './sheets.js';
 import { openExtra } from './extras.js';
@@ -355,14 +355,17 @@ const actions = {
   'goto-attendance': () => goTo(2),
   'open-exams': () => openExams(),
   'exam-ready': (el) => { const id = el.dataset.id, v = Number(el.dataset.v); store.commit('Readiness updated', (d) => { const e = d.exams.find((x) => x.id === id); if (e) e.readiness = v; }); },
-  'plan-save': () => {
-    const when = $('#planWhen')?.value || '', where = ($('#planWhere')?.value || '').trim(), what = ($('#planWhat')?.value || '').trim();
-    if (!what) { ctx.toast('Write what you will study'); $('#planWhat')?.focus(); return; }
-    ctx.ui.editPlan = false;
-    store.commit('Study plan saved', (d) => { d.plans = d.plans || {}; d.plans[todayISO()] = { when, where: where.slice(0, 60), what: what.slice(0, 120), done: !!d.plans[todayISO()]?.done }; });
+  'task-add': () => {
+    const text = ($('#taskText')?.value || '').replace(/\s+/g, ' ').trim();
+    if (!text) { ctx.toast('Type a small, specific task first'); $('#taskText')?.focus(); return; }
+    addTask({ text, sid: '', mins: Number($('#taskMins')?.value) || 25 });
   },
-  'plan-done': () => store.commit('Study plan updated', (d) => { const p = d.plans[todayISO()]; if (p) p.done = !p.done; }),
-  'plan-edit': () => { ctx.ui.editPlan = true; render(); },
+  'task-suggest': (el) => addTask({ text: el.dataset.text, sid: el.dataset.sid, mins: Number(el.dataset.mins) || 25 }),
+  'task-toggle': (el) => editTasks((t) => t.map((x) => (x.id === el.dataset.id ? { ...x, done: !x.done } : x)), 'Task updated'),
+  'task-del': (el) => editTasks((t) => t.filter((x) => x.id !== el.dataset.id), 'Task removed'),
+  'focus-start': (el) => startFocus(el.dataset.id),
+  'focus-stop': () => stopFocus(),
+  'focus-done': () => { const f = readFocus(); stopFocus(); if (f) editTasks((t) => t.map((x) => (x.id === f.taskId ? { ...x, done: true } : x)), 'Task done'); },
   'backup-now': () => openBackup(),
   'backup-snooze': () => { store.patch((d) => { d.settings.backupSnooze = addDays(todayISO(), 7); }); ctx.toast('Okay, I will remind you in a week'); },
   holiday: (el) => {
@@ -409,6 +412,37 @@ document.addEventListener('touchend', (e) => {
   sx = null;
   if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) setDate(addDays(ctx.ui.date, dx < 0 ? 1 : -1));
 }, { passive: true });
+
+// ---------- study to-do + focus timer ----------
+function editTasks(fn, label) {
+  const day = todayISO();
+  store.commit(label, (d) => { d.plans = d.plans || {}; d.plans[day] = { tasks: fn(normalizePlan(d.plans[day] || {}).tasks) }; });
+}
+function addTask(t) {
+  const cur = normalizePlan(store.state.plans?.[todayISO()] || {}).tasks;
+  if (cur.length >= MAX_TASKS) { ctx.toast('Keep the list short: finish one first'); return; }
+  editTasks((list) => [...list, { id: `t${newId()}`, text: t.text.slice(0, 120), sid: t.sid || '', mins: t.mins, done: false }], 'Task added');
+}
+const FOCUS_KEY = 'attendance-tracker/focus';
+const readFocus = () => { try { return JSON.parse(localStorage.getItem(FOCUS_KEY) || 'null'); } catch { return null; } };
+function startFocus(taskId) {
+  const t = normalizePlan(store.state.plans?.[todayISO()] || {}).tasks.find((x) => x.id === taskId);
+  if (!t) return;
+  localStorage.setItem(FOCUS_KEY, JSON.stringify({ taskId, text: t.text, endsAt: Date.now() + t.mins * 60000 }));
+  paintFocus();
+}
+function stopFocus() { localStorage.removeItem(FOCUS_KEY); paintFocus(); }
+function paintFocus() {
+  const bar = $('#focusbar'), f = readFocus();
+  if (!f) { bar.hidden = true; document.body.classList.remove('focusing'); return; }
+  const left = Math.max(0, f.endsAt - Date.now());
+  const mm = String(Math.floor(left / 60000)).padStart(2, '0'), ss = String(Math.floor((left % 60000) / 1000)).padStart(2, '0');
+  bar.hidden = false; document.body.classList.add('focusing');
+  const label = left ? `<span class="ft"><b>${mm}:${ss}</b><small>${esc(f.text)}</small></span><button type="button" data-act="focus-stop">Stop</button>`
+    : `<span class="ft"><b>Time's up</b><small>${esc(f.text)}</small></span><button type="button" data-act="focus-done">Mark done</button><button type="button" data-act="focus-stop">Close</button>`;
+  if (bar.dataset.last !== label) { bar.innerHTML = label; bar.dataset.last = label; }
+}
+setInterval(paintFocus, 1000);
 
 // ---------- start ----------
 ctx.goTo = (i) => goTo(i);

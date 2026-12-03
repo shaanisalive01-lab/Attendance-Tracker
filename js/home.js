@@ -4,7 +4,7 @@
 import { ctx, esc, fmtPct } from './ctx.js';
 import { icon } from './icons.js';
 import { fmtTime, formatDay, todayISO } from './dates.js';
-import { upcomingExams, daysUntil, studyDaysBefore, revisionPick, planStreak, computeStats, crossingForecast, minutesBetween } from './model.js';
+import { upcomingExams, daysUntil, studyDaysBefore, revisionPick, planStreak, computeStats, crossingForecast, minutesBetween, normalizePlan, studySuggestions, MAX_TASKS } from './model.js';
 import { percent, statusOf } from './calc.js';
 
 export const READY = ['Not started', 'Started', 'Halfway', 'Nearly there', 'Ready'];
@@ -55,25 +55,35 @@ export function renderHome() {
     html += `<div class="hero-foot"><span>Ready for ${esc(next.series || 'it')}</span><span class="pct-small">${pct}%</span></div>
       <div class="bar thin" aria-hidden="true"><i style="width:${pct}%"></i></div>`;
 
-    const pick = revisionPick(s, today, now);
-    if (pick) html += `<section class="hsec"><h2 class="htitle">${icon('zap', { size: 16 })}Revise today</h2>
-      <div class="pick"><div class="subj">${esc(examName(pick))}</div><p class="hint">${daysUntil(pick.date, today)} days left. It needs your time most right now.</p>${meter(pick)}</div></section>`;
   }
 
-  // today's plan: when, where, what (an if-then plan makes it far more likely to happen)
-  const plan = s.plans?.[today];
+  // Today's study: a short list of small, specific tasks (short lists get started), suggestions that use
+  // retrieval practice instead of rereading, a focus timer per task, and a streak for any day with one task done.
+  const tasks = normalizePlan(s.plans?.[today] || {}).tasks;
   const streak = planStreak(s, today);
-  html += `<section class="hsec"><div class="hrow"><h2 class="htitle">Today's plan</h2>${streak ? `<span class="chip green">${icon('check', { size: 14 })}${streak}-day streak</span>` : ''}</div>`;
-  if (plan && plan.what && !ctx.ui.editPlan) {
-    html += `<p class="plan">At <strong>${esc(plan.when ? fmtTime(plan.when) : 'a set time')}</strong>${plan.where ? ` in <strong>${esc(plan.where)}</strong>` : ''}, I will <strong>${esc(plan.what)}</strong>.</p>
-      <div class="actions"><button type="button" class="${plan.done ? '' : 'primary'}" data-act="plan-done" aria-pressed="${!!plan.done}">${icon('check', { size: 18 })}${plan.done ? 'Done today' : 'Mark as done'}</button><button type="button" class="ghost" data-act="plan-edit">Change</button></div>`;
+  const doneN = tasks.filter((t) => t.done).length;
+  html += `<section class="hsec"><div class="hrow"><h2 class="htitle">Today's study</h2>${streak ? `<span class="chip green">${icon('check', { size: 14 })}${streak}-day streak</span>` : ''}</div>`;
+  if (tasks.length) {
+    html += `<ul class="tasks">${tasks.map((t) => `<li class="task ${t.done ? 'done' : ''}">
+        <button type="button" class="tick" data-act="task-toggle" data-id="${esc(t.id)}" data-fk="tk:${esc(t.id)}" aria-pressed="${t.done}" aria-label="${t.done ? 'Undo: ' : 'Done: '}${esc(t.text)}">${t.done ? icon('check', { size: 18 }) : ''}</button>
+        <div class="grow"><div class="ttext">${esc(t.text)}</div><div class="meta">${t.sid && subjectName(t.sid) ? `${esc(subjectName(t.sid))} · ` : ''}${t.mins} min</div></div>
+        ${t.done ? '' : `<button type="button" class="icon-btn ghost" data-act="focus-start" data-id="${esc(t.id)}" aria-label="Start a ${t.mins} minute focus timer for ${esc(t.text)}">${icon('clock', { size: 20 })}</button>`}
+        <button type="button" class="icon-btn ghost" data-act="task-del" data-id="${esc(t.id)}" aria-label="Remove ${esc(t.text)}">${icon('x', { size: 18 })}</button></li>`).join('')}</ul>
+      <div class="hero-foot" style="margin-top:6px"><span>${doneN} of ${tasks.length} done</span>${doneN && doneN === tasks.length ? '<span class="pct-small">All done. Rest counts too.</span>' : ''}</div>
+      <div class="bar thin" aria-hidden="true"><i style="width:${Math.round((doneN / tasks.length) * 100)}%"></i></div>`;
   } else {
-    const p = plan || {};
-    html += `<p class="hint">Pick a time and place. You are far more likely to do it.</p>
-      <div class="plan-form"><div class="field"><label for="planWhen">When</label><input id="planWhen" type="time" value="${esc(p.when || '19:00')}"></div>
-      <div class="field"><label for="planWhere">Where</label><input id="planWhere" value="${esc(p.where || '')}" placeholder="Library"></div></div>
-      <div class="field"><label for="planWhat">I will</label><input id="planWhat" value="${esc(p.what || '')}" placeholder="${esc(ups[0] ? `revise ${examName(revisionPick(s, today, now) || ups[0])} for 45 minutes` : 'revise one chapter')}"></div>
-      <button type="button" class="primary" data-act="plan-save">Save plan</button>`;
+    html += '<p class="hint" style="margin-top:0">Pick up to 3 small tasks. Testing yourself sticks far better than rereading.</p>';
+  }
+  const have = new Set(tasks.map((t) => t.text.toLowerCase()));
+  const sugs = tasks.length < 3 ? studySuggestions(s, today, now, subjectName).filter((x) => !have.has(x.text.toLowerCase())) : [];
+  if (sugs.length) {
+    html += `<div class="sugs"><div class="meta" style="margin-bottom:6px">Suggested for your next exams</div>${sugs.map((x) =>
+      `<button type="button" class="sug" data-act="task-suggest" data-text="${esc(x.text)}" data-sid="${esc(x.sid)}" data-mins="${x.mins}">${icon('plus', { size: 16 })}<span>${esc(x.text)}<small>${x.mins} min</small></span></button>`).join('')}</div>`;
+  }
+  if (tasks.length < MAX_TASKS) {
+    html += `<div class="addtask"><label for="taskText" class="sr-only">New task</label><input id="taskText" placeholder="Add your own task" autocomplete="off" enterkeyhint="done">
+      <div class="addrow"><label for="taskMins" class="sr-only">Time</label><select id="taskMins">${[15, 25, 45, 60].map((m) => `<option value="${m}" ${m === 25 ? 'selected' : ''}>${m} min</option>`).join('')}</select>
+      <button type="button" data-act="task-add">${icon('plus', { size: 18 })}Add</button></div></div>`;
   }
   html += '</section>';
 
