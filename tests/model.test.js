@@ -325,3 +325,62 @@ test('classes covered by an opening balance show as already marked (R) and never
   assert.equal(upcomingCounts(s, '2026-08-03').m, 2, 'only the unmarked classes after the as-of date are upcoming');
   assert.ok(!canRelocate({ status: 'R' }), 'already-marked classes cannot be swapped');
 });
+
+import { checkExam, upcomingExams, daysUntil, studyDaysBefore, revisionPick, planStreak } from '../js/model.js';
+
+function withExams() {
+  const s = sample();
+  s.exams = [
+    { id: 'e1', kind: 'ia', series: 'IA 2', title: 'Maths', code: '1BMATM101', subjectId: 'm', date: '2026-12-19', start: '09:30', end: '10:30', readiness: 1 },
+    { id: 'e2', kind: 'ia', series: 'IA 2', title: 'Chemistry', code: '1BCHEM102', subjectId: '', date: '2026-12-22', start: '09:30', end: '10:30', readiness: 4 },
+    { id: 'e3', kind: 'lab', series: 'Lab internal', title: 'Chem lab', code: '', subjectId: '', date: '2026-12-29', start: '', end: '', readiness: 0 },
+  ];
+  return s;
+}
+
+test('exams: validation, round-trip, and old backups without exams still import', () => {
+  const s = withExams();
+  const r = validateBackup(makeBackup(s));
+  assert.ok(r.ok, r.errors.join(';'));
+  assert.deepEqual(r.state.exams, s.exams);
+  assert.equal(checkExam({ ...s.exams[0], date: '2026-13-01' }), 'bad date');
+  assert.equal(checkExam({ ...s.exams[0], kind: 'quiz' }), 'kind must be ia, lab, endsem or other');
+  assert.equal(checkExam({ ...s.exams[0], start: '11:00', end: '10:00' }), 'start must be before end');
+  assert.equal(checkExam({ ...s.exams[0], subjectId: 'zz' }, new Set(['m'])), 'refers to an unknown subject');
+  const old = makeBackup(sample()); delete old.data.exams; delete old.data.plans;
+  const r2 = validateBackup(old);
+  assert.ok(r2.ok); assert.deepEqual(r2.state.exams, []); assert.deepEqual(r2.state.plans, {});
+});
+
+test('upcoming exams: sorted, today counts until it ends', () => {
+  const s = withExams();
+  assert.deepEqual(upcomingExams(s, '2026-12-03').map((e) => e.id), ['e1', 'e2', 'e3']);
+  assert.deepEqual(upcomingExams(s, '2026-12-19', '10:00').map((e) => e.id), ['e1', 'e2', 'e3']);
+  assert.deepEqual(upcomingExams(s, '2026-12-19', '10:30').map((e) => e.id), ['e2', 'e3']);
+  assert.deepEqual(upcomingExams(s, '2026-12-30').map((e) => e.id), []);
+  assert.equal(daysUntil('2026-12-19', '2026-12-03'), 16);
+});
+
+test('study days before an exam skip other exam days', () => {
+  const s = withExams();
+  assert.equal(studyDaysBefore(s, '2026-12-03', '2026-12-19'), 16);   // 3rd..18th
+  assert.equal(studyDaysBefore(s, '2026-12-18', '2026-12-22'), 3);    // 18, 20, 21 (19 is an exam day)
+  assert.equal(studyDaysBefore(s, '2026-12-22', '2026-12-22'), 0);
+});
+
+test('revision pick favours low readiness and little time', () => {
+  const s = withExams();
+  // Maths: (5-1)/(16+1)=0.235 ; Chem: (5-4)/(18+1)=0.053 ; lab: (5-0)/(24+1)=0.2
+  assert.equal(revisionPick(s, '2026-12-03').id, 'e1');
+  s.exams[0].readiness = 4; // Maths ready -> lab (0.2) beats Maths (0.059)
+  assert.equal(revisionPick(s, '2026-12-03').id, 'e3');
+});
+
+test('plan streak counts consecutive done days ending today or yesterday', () => {
+  const s = sample();
+  s.plans = { '2026-12-01': { done: true }, '2026-12-02': { done: true }, '2026-12-03': { done: false } };
+  assert.equal(planStreak(s, '2026-12-03'), 2);
+  s.plans['2026-12-03'].done = true;
+  assert.equal(planStreak(s, '2026-12-03'), 3);
+  assert.equal(planStreak(s, '2026-12-06'), 0);
+});

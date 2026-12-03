@@ -8,17 +8,19 @@ import { percent, skipAllowance, recovery, statusOf, meets } from './calc.js';
 import { initSheets, openMenu, openBunk, openSkip, openTimetable, openSettings, openBackup } from './sheets.js';
 import { openExtra } from './extras.js';
 import { openSwap } from './swap.js';
+import { renderHome, examName } from './home.js';
+import { openExams } from './exams.js';
 import { openPlanner } from './planner.js';
 import { createVault } from './vault.js';
 import { initLock, lockNow } from './lock.js';
 import { initProfileSheet } from './profile-sheet.js';
 
 const $ = (s) => document.querySelector(s);
-const panels = [$('#panel-today'), $('#panel-attendance'), $('#panel-stats')];
+const panels = [$('#panel-home'), $('#panel-today'), $('#panel-attendance'), $('#panel-stats')];
 const tabs = [...document.querySelectorAll('.tab')];
 const pager = $('#pager');
 let current = 0;
-const VIEWS = { today: 0, schedule: 0, attendance: 1, stats: 2, subjects: 2 };
+const VIEWS = { home: 0, exams: 0, today: 1, schedule: 1, attendance: 2, stats: 3, subjects: 3 };
 
 ctx.store = createStore();
 const store = ctx.store;
@@ -100,6 +102,13 @@ const STATUS_CHIP = {
 };
 const statusChip = (st) => (st ? `<span class="chip ${STATUS_CHIP[st][0]}">${icon(STATUS_CHIP[st][1], { size: 14 })}${STATUS_CHIP[st][2]}</span>` : '');
 
+/** Exams on this date, as a strip above the day's classes. */
+function examBanner(date) {
+  const list = (store.state.exams || []).filter((e) => e.date === date).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
+  if (!list.length) return '';
+  return `<div class="card exam-day"><div class="eyebrow">${icon('zap', { size: 14 })} Exam day</div>${list.map((e) => `<div class="row-top"><strong>${esc(examName(e))}</strong><span class="meta">${e.start ? `${fmtTime(e.start)}${e.end ? ` – ${fmtTime(e.end)}` : ''}` : ''}</span></div>`).join('')}</div>`;
+}
+
 // ---------- Schedule panel ----------
 const nowHHMM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const isLiveClass = (i) => !i.free && i.status !== 'C' && i.status !== 'H';
@@ -150,7 +159,7 @@ function renderSchedule() {
         + (ctx.ui.date >= t && list.some((i, k) => isLiveClass(i) && i.status === null && states[k] !== 'over') ? `<div class="actions"><button type="button" data-act="plan-day" data-date="${ctx.ui.date}">${icon('zap', { size: 18 })}Plan this day off</button></div>` : '');
     }
   }
-  panels[0].innerHTML = dayNav('Schedule') + remindBanner() + backupBanner() + body;
+  panels[1].innerHTML = dayNav('Schedule') + examBanner(ctx.ui.date) + remindBanner() + backupBanner() + body;
 }
 
 // ---------- Attendance panel ----------
@@ -185,7 +194,7 @@ function renderAttendance() {
     }).join('') : (isHoliday ? '' : emptyCard('inbox', 'No classes this day', 'Use the week strip or date picker to find a day with classes. You can mark past and future days.')))
       + `<div class="actions"><button type="button" data-act="add-extra" data-date="${d}">${icon('plus', { size: 18 })}Add a class on this day</button>${isHoliday ? '' : `<button type="button" data-act="holiday" data-date="${d}">${icon('calendar', { size: 18 })}Mark as holiday</button>`}</div>`;
   }
-  panels[1].innerHTML = dayNav('Attendance') + body;
+  panels[2].innerHTML = dayNav('Attendance') + examBanner(ctx.ui.date) + body;
 }
 
 // ---------- Subjects panel ----------
@@ -223,11 +232,11 @@ function renderStats() {
   const head = `<div class="card flat" style="background:var(--primary-soft)"><div class="row-top"><div><strong>Target ${thr}%</strong><div class="hint">Your own setting, not an official VTU rule. Confirm with your college.</div></div>
     <button type="button" data-act="open-settings">Change</button></div></div>` + backupBanner();
   if (!s.subjects.length) {
-    panels[2].innerHTML = head + emptyCard('chart', 'No subjects yet', 'Subjects appear when you add a timetable, or add them with previous attendance.',
+    panels[3].innerHTML = head + emptyCard('chart', 'No subjects yet', 'Subjects appear when you add a timetable, or add them with previous attendance.',
       '<button class="primary" type="button" data-act="open-timetable">Set up timetable</button><button type="button" data-act="open-previous">Add previous attendance</button>');
     return;
   }
-  panels[2].innerHTML = head + s.subjects.map((sub) => {
+  panels[3].innerHTML = head + s.subjects.map((sub) => {
     const x = stats[sub.id];
     const p = percent(x.attended, x.held);
     const st = statusOf(x.attended, x.held, thr);
@@ -247,7 +256,7 @@ function renderStats() {
   }).join('');
 }
 
-const TITLES = ['Schedule', 'Attendance', 'Subjects'];
+const TITLES = ['Home', 'Schedule', 'Attendance', 'Subjects'];
 function liveSubtitle() {
   if (ctx.ui.date !== todayISO()) return formatLong(ctx.ui.date);
   const list = dayInstances().filter(isLiveClass);
@@ -261,11 +270,11 @@ function liveSubtitle() {
 }
 function paintChrome() {
   $('#topTitle').textContent = TITLES[current];
-  $('#topSub').textContent = current === 2 ? `${store.state.subjects.length} subject${store.state.subjects.length === 1 ? '' : 's'}` : liveSubtitle();
+  $('#topSub').textContent = current === 3 ? `${store.state.subjects.length} subject${store.state.subjects.length === 1 ? '' : 's'}` : current === 0 ? formatLong(todayISO()) : liveSubtitle();
 }
 function render() {
   const active = document.activeElement?.dataset?.fk;
-  renderSchedule(); renderAttendance(); renderStats();
+  panels[0].innerHTML = renderHome(); renderSchedule(); renderAttendance(); renderStats();
   paintChrome();
   $('#undoBtn').disabled = !store.canUndo();
   $('#undoBtn').setAttribute('aria-label', store.canUndo() ? `Undo: ${store.undoLabel()}` : 'Undo last change');
@@ -333,7 +342,17 @@ const actions = {
       else d.logs[logKey(date, slot)] = { sid: inst.subjectId, st };
     });
   },
-  'goto-attendance': () => goTo(1),
+  'goto-attendance': () => goTo(2),
+  'open-exams': () => openExams(),
+  'exam-ready': (el) => { const id = el.dataset.id, v = Number(el.dataset.v); store.commit('Readiness updated', (d) => { const e = d.exams.find((x) => x.id === id); if (e) e.readiness = v; }); },
+  'plan-save': () => {
+    const when = $('#planWhen')?.value || '', where = ($('#planWhere')?.value || '').trim(), what = ($('#planWhat')?.value || '').trim();
+    if (!what) { ctx.toast('Write what you will study'); $('#planWhat')?.focus(); return; }
+    ctx.ui.editPlan = false;
+    store.commit('Study plan saved', (d) => { d.plans = d.plans || {}; d.plans[todayISO()] = { when, where: where.slice(0, 60), what: what.slice(0, 120), done: !!d.plans[todayISO()]?.done }; });
+  },
+  'plan-done': () => store.commit('Study plan updated', (d) => { const p = d.plans[todayISO()]; if (p) p.done = !p.done; }),
+  'plan-edit': () => { ctx.ui.editPlan = true; render(); },
   'backup-now': () => openBackup(),
   'backup-snooze': () => { store.patch((d) => { d.settings.backupSnooze = addDays(todayISO(), 7); }); ctx.toast('Okay, I will remind you in a week'); },
   holiday: (el) => {
@@ -404,7 +423,7 @@ $('#menuBtn').innerHTML = icon('menu', { size: 22 });
 document.querySelectorAll('[data-ic]').forEach((el) => { el.innerHTML = icon(el.dataset.ic, { size: 22 }); });
 if (store.loadNotice) { const n = $('#notice'); n.textContent = store.loadNotice; n.hidden = false; }
 const params = new URLSearchParams(location.search);
-const view = (params.get('view') || location.hash.slice(1) || 'today').toLowerCase();
+const view = (params.get('view') || location.hash.slice(1) || 'home').toLowerCase();
 if (isISODate(params.get('date'))) ctx.ui.date = params.get('date');
 render();
 setCurrent(VIEWS[view] ?? 0);

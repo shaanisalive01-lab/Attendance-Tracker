@@ -67,7 +67,7 @@ label { display: block; font-weight: 500; font-size: .88rem; margin: 0 0 var(--s
 .pager { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
 .pager::-webkit-scrollbar { display: none; }
 .panel { flex: 0 0 100%; width: 100%; scroll-snap-align: start; scroll-snap-stop: always; overflow-y: auto; padding: 4px calc(env(safe-area-inset-right) + 16px) 28px calc(env(safe-area-inset-left) + 16px); }
-.tabs { display: grid; grid-template-columns: repeat(3, 1fr); padding: 6px calc(env(safe-area-inset-right) + 8px) calc(env(safe-area-inset-bottom) + 4px) calc(env(safe-area-inset-left) + 8px); border-top: 1px solid var(--line); background: var(--surface); }
+.tabs { display: grid; grid-template-columns: repeat(4, 1fr); padding: 6px calc(env(safe-area-inset-right) + 8px) calc(env(safe-area-inset-bottom) + 4px) calc(env(safe-area-inset-left) + 8px); border-top: 1px solid var(--line); background: var(--surface); }
 .tab { flex-direction: column; gap: 2px; border: 0; background: transparent; color: var(--muted); font-size: .74rem; font-weight: 600; min-height: 56px; padding: 6px 4px; border-radius: var(--r-md); }
 .tab .pill { display: grid; place-items: center; width: 56px; height: 30px; border-radius: 999px; transition: background-color .2s; }
 .tab[aria-selected="true"] { color: var(--primary); } .tab[aria-selected="true"] .pill { background: var(--primary-soft); }
@@ -228,3 +228,23 @@ a { color: var(--primary); }
 .card.recorded { background: var(--surface-2); border-color: transparent; padding-block: 12px; }
 .cal.recorded { background: var(--primary-soft); color: var(--primary); border-color: transparent; }
 .sw.recorded { background: var(--primary-soft); border-color: var(--primary); }
+
+/* home + exams */
+.hero { border-radius: var(--r-lg); padding: 20px var(--s4); margin-bottom: var(--s3); background: var(--primary); color: var(--on-primary); }
+.hero .eyebrow, .eyebrow { font-size: .8rem; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.hero .eyebrow { opacity: .9; }
+.hero .count { display: flex; align-items: baseline; gap: 8px; margin: 6px 0 2px; }
+.hero .big { font-size: 3.4rem; font-weight: 600; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.hero .unit { font-size: 1.1rem; font-weight: 500; }
+.hero .what { font-size: 1.2rem; font-weight: 600; } .hero .code { font-weight: 400; opacity: .85; font-size: .95rem; }
+.hero .when { opacity: .9; } .hero .sub { margin-top: 10px; font-size: .9rem; opacity: .95; }
+.card.focus { border-color: var(--primary); } .card.focus .eyebrow { color: var(--primary); }
+.card.exam-day { border-color: var(--accent); } .card.exam-day .eyebrow { color: var(--accent); margin-bottom: 4px; }
+.ready { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ready button { min-height: 36px; padding: 0 10px; font-size: .78rem; border-radius: 999px; font-weight: 500; }
+.ready button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+.examlist { list-style: none; margin: 8px 0 0; padding: 0; } .examlist li { display: grid; grid-template-columns: 48px 1fr; gap: var(--s3); padding: 10px 0; border-top: 1px solid var(--line); }
+.examlist .d { text-align: center; } .examlist .d b { display: block; font-size: 1.3rem; font-variant-numeric: tabular-nums; } .examlist .d small { color: var(--muted); font-size: .72rem; }
+.plan { font-size: 1.02rem; margin: 6px 0 0; } .risk { padding: 8px 0; border-top: 1px solid var(--line); } .risk:first-of-type { border-top: 0; }
+.cal.exam { box-shadow: inset 0 -3px 0 var(--accent); } .sw.exam { border-color: var(--accent); border-width: 0 0 3px; border-radius: 0; }
+.tab { font-size: .7rem; } .tab .pill { width: 48px; }

@@ -2,7 +2,7 @@
   "name": "Attendance Tracker",
   "short_name": "Attendance",
   "description": "Personal attendance tracker with a bunk calculator. Data stays on your device.",
-  "start_url": "./?view=today",
+  "start_url": "./?view=home",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
@@ -13,6 +13,7 @@
     { "src": "icons/icon-512.png?v=2", "sizes": "512x512", "type": "image/png", "purpose": "any" }
   ],
   "shortcuts": [
+    { "name": "Home", "url": "./?view=home" },
     { "name": "Today", "url": "./?view=today" },
     { "name": "Mark attendance", "url": "./?view=attendance" }
   ]

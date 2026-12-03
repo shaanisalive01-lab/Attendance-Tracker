@@ -32,15 +32,17 @@
 <div id="notice" class="notice" role="status" hidden></div>
 
 <main id="pager" class="pager" aria-label="Panels. Swipe sideways or use the tabs below.">
-  <section id="panel-today" class="panel" aria-labelledby="tab-today" data-panel="0"></section>
-  <section id="panel-attendance" class="panel" aria-labelledby="tab-attendance" data-panel="1"></section>
-  <section id="panel-stats" class="panel" aria-labelledby="tab-stats" data-panel="2"></section>
+  <section id="panel-home" class="panel" aria-labelledby="tab-home" data-panel="0"></section>
+  <section id="panel-today" class="panel" aria-labelledby="tab-today" data-panel="1"></section>
+  <section id="panel-attendance" class="panel" aria-labelledby="tab-attendance" data-panel="2"></section>
+  <section id="panel-stats" class="panel" aria-labelledby="tab-stats" data-panel="3"></section>
 </main>
 
 <nav class="tabs" role="tablist" aria-label="Panels">
-  <button role="tab" id="tab-today" class="tab" data-tab="0" aria-controls="panel-today" aria-selected="true"><span class="pill" data-ic="calendar"></span>Schedule</button>
-  <button role="tab" id="tab-attendance" class="tab" data-tab="1" aria-controls="panel-attendance" aria-selected="false" tabindex="-1"><span class="pill" data-ic="check-square"></span>Attendance</button>
-  <button role="tab" id="tab-stats" class="tab" data-tab="2" aria-controls="panel-stats" aria-selected="false" tabindex="-1"><span class="pill" data-ic="chart"></span>Subjects</button>
+  <button role="tab" id="tab-home" class="tab" data-tab="0" aria-controls="panel-home" aria-selected="true"><span class="pill" data-ic="home"></span>Home</button>
+  <button role="tab" id="tab-today" class="tab" data-tab="1" aria-controls="panel-today" aria-selected="false" tabindex="-1"><span class="pill" data-ic="calendar"></span>Schedule</button>
+  <button role="tab" id="tab-attendance" class="tab" data-tab="2" aria-controls="panel-attendance" aria-selected="false" tabindex="-1"><span class="pill" data-ic="check-square"></span>Attendance</button>
+  <button role="tab" id="tab-stats" class="tab" data-tab="3" aria-controls="panel-stats" aria-selected="false" tabindex="-1"><span class="pill" data-ic="chart"></span>Subjects</button>
 </nav>
 
 <dialog id="sheet" aria-labelledby="sheetTitle">

@@ -23,6 +23,8 @@ export const emptyState = () => ({
   subjects: [], template: [], opening: {}, logs: {},
   holidays: {},  // { 'YYYY-MM-DD': 'label' } whole-day no-class
   extras: [],    // one-off classes: {id,date,subjectId,start,end,type,room}
+  exams: [],     // {id,kind,series,title,code,subjectId,date,start,end,readiness(0-4)}
+  plans: {},     // study plan per day: {'YYYY-MM-DD': {when:'HH:MM', where, what, done}}
 });
 
 export const newId = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-3);
@@ -218,6 +220,13 @@ export function validateBackup(raw) {
     if (!TYPES.includes(e.type) || typeof e.room !== 'string') errors.push(`${n}: bad type or room.`);
   });
 
+  const exams = d.exams ?? [];
+  if (!Array.isArray(exams)) errors.push('Exams must be a list.');
+  else exams.forEach((e, i) => { const r = checkExam(e, ids); if (r) errors.push(`Exam #${i + 1}: ${r}`); });
+  const plans = d.plans ?? {};
+  if (!isObj(plans)) errors.push('Study plans must be an object.');
+  else for (const [k, v] of Object.entries(plans)) if (!isISODate(k) || !isObj(v) || (v.when && !TIME_RE.test(v.when))) errors.push(`Study plan for "${k}" is malformed.`);
+
   if (errors.length) return { ok: false, errors: errors.slice(0, 20), state: null };
   // Rebuild from known fields only (drop anything unexpected).
   const state = {
@@ -229,6 +238,8 @@ export function validateBackup(raw) {
     logs: Object.fromEntries(Object.entries(d.logs).map(([k, v]) => [k, { sid: v.sid, st: v.st }])),
     holidays: Object.fromEntries(Object.entries(hol).map(([k, v]) => [k, v])),
     extras: extras.map((e) => ({ id: e.id, date: e.date, subjectId: e.subjectId, start: e.start, end: e.end, type: e.type, room: e.room })),
+    exams: exams.map(cleanExam),
+    plans: Object.fromEntries(Object.entries(plans).map(([k, v]) => [k, { when: v.when || '', where: String(v.where || '').slice(0, 60), what: String(v.what || '').slice(0, 120), done: !!v.done }])),
   };
   return { ok: true, errors: [], state, profile };
 }
@@ -361,4 +372,66 @@ export function mergeSubjects(d, fromId, toId) {
   }
   d.subjects = d.subjects.filter((s) => s.id !== fromId);
   return true;
+}
+
+// ---------- exams ----------
+export const EXAM_KINDS = ['ia', 'lab', 'endsem', 'other'];
+const str = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+
+/** Returns an error string, or '' when the exam is fine. */
+export function checkExam(e, subjectIds = null) {
+  if (!e || typeof e !== 'object') return 'not an object';
+  if (typeof e.id !== 'string' || !e.id) return 'missing id';
+  if (!EXAM_KINDS.includes(e.kind)) return 'kind must be ia, lab, endsem or other';
+  if (!str(e.title, 80) && !str(e.code, 30)) return 'needs a title or a course code';
+  if (!isISODate(e.date)) return 'bad date';
+  if ((e.start && !TIME_RE.test(e.start)) || (e.end && !TIME_RE.test(e.end))) return 'times must be HH:MM';
+  if (e.start && e.end && e.start >= e.end) return 'start must be before end';
+  if (e.readiness != null && !(Number.isInteger(e.readiness) && e.readiness >= 0 && e.readiness <= 4)) return 'readiness must be 0 to 4';
+  if (subjectIds && e.subjectId && !subjectIds.has(e.subjectId)) return 'refers to an unknown subject';
+  return '';
+}
+export const cleanExam = (e) => ({ id: e.id, kind: e.kind, series: str(e.series, 40), title: str(e.title, 80), code: str(e.code, 30), subjectId: e.subjectId || '', date: e.date, start: e.start || '', end: e.end || '', readiness: Number.isInteger(e.readiness) ? e.readiness : 0 });
+
+/** Whole days from `today` to `date` (0 = today). */
+export function daysUntil(date, today) {
+  return Math.round((new Date(date + 'T12:00') - new Date(today + 'T12:00')) / 86400000);
+}
+
+/** Exams not finished yet, soonest first. An exam today counts until its end time (or all day without one). */
+export function upcomingExams(state, today, nowHHMM = '00:00') {
+  return (state.exams || [])
+    .filter((e) => e.date > today || (e.date === today && (!e.end || e.end > nowHHMM)))
+    .sort((a, b) => (a.date + (a.start || '')).localeCompare(b.date + (b.start || '')));
+}
+
+/** Days you can still prepare before `date`: from today up to the day before, minus days that are themselves exam days. */
+export function studyDaysBefore(state, today, date) {
+  const examDays = new Set((state.exams || []).map((e) => e.date));
+  let n = 0;
+  for (let d = today; d < date; d = addDaysISO(d, 1)) if (!examDays.has(d)) n++;
+  return n;
+}
+const addDaysISO = (iso, k) => { const d = new Date(iso + 'T12:00'); d.setDate(d.getDate() + k); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+/**
+ * Which paper to revise today: the one where low readiness meets little time.
+ * score = (4 - readiness + 1) / (study days left + 1); ties go to the sooner exam.
+ */
+export function revisionPick(state, today, nowHHMM = '00:00') {
+  const ups = upcomingExams(state, today, nowHHMM).filter((e) => e.date > today);
+  let best = null, bestScore = -1;
+  for (const e of ups) {
+    const score = (5 - (e.readiness ?? 0)) / (studyDaysBefore(state, today, e.date) + 1);
+    if (score > bestScore) { best = e; bestScore = score; }
+  }
+  return best;
+}
+
+/** Consecutive days, ending today or yesterday, whose study plan was marked done. */
+export function planStreak(state, today) {
+  const plans = state.plans || {};
+  let d = plans[today]?.done ? today : addDaysISO(today, -1), n = 0;
+  while (plans[d]?.done) { n++; d = addDaysISO(d, -1); }
+  return n;
 }

@@ -6,6 +6,7 @@ import { openPrevious } from './previous.js';
 import { openCalendar } from './calendar.js';
 import { openPlanner } from './planner.js';
 import { openWidget } from './widget-sheet.js';
+import { openExams } from './exams.js';
 import { openProfile, idLine } from './profile-sheet.js';
 import { hasProfile } from './profile.js';
 import { computeStats, upcomingCounts, instancesBetween, makeBackup, validateBackup, THRESHOLDS, findSubject, mergeSubjects } from './model.js';
@@ -22,6 +23,7 @@ export function openMenu() {
     title: 'Menu',
     html: idLine() + item('prof', 'info', 'Profile and privacy', 'Name, roll number and passcode lock')
       + item('tt', 'calendar', 'Timetable', 'Scan, review, or type your weekly timetable')
+      + item('exams', 'zap', 'Exams', 'IA, lab internals and end sems, with countdowns')
       + item('cal', 'grid', 'Calendar', 'Month view coloured by attended and missed days')
       + item('plan', 'zap', 'Plan a day off', 'See which subjects can afford a skipped day')
       + item('prev', 'history', 'Add previous attendance', 'Opening totals or bulk-mark a date range')
@@ -29,7 +31,7 @@ export function openMenu() {
       + item('wid', 'grid', 'Home Screen widget', 'Show next classes and attendance on your Home or lock screen')
       + item('bak', 'save', 'Backup and restore', 'Export or import a JSON file')
       + item('about', 'info', 'About and assumptions', 'How numbers are calculated'),
-    acts: { prof: () => openProfile(openMenu), wid: () => openWidget(openMenu), cal: () => openCalendar(null, openMenu), plan: () => openPlanner(null, openMenu), tt: () => openTimetable(openMenu), prev: () => openPrevious(openMenu), set: () => openSettings(), bak: () => openBackup(), about: () => openAbout() },
+    acts: { exams: () => openExams(openMenu), prof: () => openProfile(openMenu), wid: () => openWidget(openMenu), cal: () => openCalendar(null, openMenu), plan: () => openPlanner(null, openMenu), tt: () => openTimetable(openMenu), prev: () => openPrevious(openMenu), set: () => openSettings(), bak: () => openBackup(), about: () => openAbout() },
   });
 }
 

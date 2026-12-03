@@ -1,9 +1,9 @@
 // Offline shell + runtime cache for the OCR libraries (downloaded once, then reused).
-const VERSION = 'v3';
+const VERSION = 'v4';
 const SHELL = `shell-${VERSION}`;
 const RUNTIME = `runtime-${VERSION}`;
 const FILES = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'icons/icon-192.png?v=2', 'icons/icon-512.png?v=2', 'icons/apple-touch-icon.png?v=2',
-  'js/app.js', 'js/sheets.js', 'js/sheet-core.js', 'js/timetable.js', 'js/previous.js', 'js/extras.js', 'js/swap.js', 'js/planner.js', 'js/calendar.js', 'js/widget.js', 'js/paste.js', 'js/report.js', 'js/report-tab.js', 'js/profile.js', 'js/vault.js', 'js/lock.js', 'js/profile-sheet.js', 'js/widget-sheet.js', 'widget/AttendanceWidget.js', 'js/ctx.js', 'js/icons.js', 'js/calc.js', 'js/dates.js', 'js/model.js', 'js/store.js', 'js/parse.js', 'js/preprocess.js', 'js/ocr.js'];
+  'js/app.js', 'js/sheets.js', 'js/sheet-core.js', 'js/timetable.js', 'js/previous.js', 'js/extras.js', 'js/swap.js', 'js/planner.js', 'js/calendar.js', 'js/widget.js', 'js/paste.js', 'js/report.js', 'js/home.js', 'js/exams.js', 'js/report-tab.js', 'js/profile.js', 'js/vault.js', 'js/lock.js', 'js/profile-sheet.js', 'js/widget-sheet.js', 'widget/AttendanceWidget.js', 'js/ctx.js', 'js/icons.js', 'js/calc.js', 'js/dates.js', 'js/model.js', 'js/store.js', 'js/parse.js', 'js/preprocess.js', 'js/ocr.js'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));

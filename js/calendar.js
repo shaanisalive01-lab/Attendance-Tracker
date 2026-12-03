@@ -41,7 +41,8 @@ function draw(back) {
   for (let d = 1; d <= n; d++) {
     const date = `${ym}-${String(d).padStart(2, '0')}`;
     const st = dayState(byDate[date] || []);
-    cells.push(`<button type="button" class="cal ${st.k} ${date === t ? 'today' : ''}" data-sact="open" data-date="${date}" aria-label="${esc(formatLong(date))}, ${LABEL[st.k]}">
+    const exams = (ctx.store.state.exams || []).filter((e) => e.date === date);
+    cells.push(`<button type="button" class="cal ${st.k} ${date === t ? 'today' : ''} ${exams.length ? 'exam' : ''}" data-sact="open" data-date="${date}" aria-label="${esc(formatLong(date))}, ${LABEL[st.k]}${exams.length ? `, ${exams.length} exam${exams.length === 1 ? '' : 's'}` : ''}">
       <span>${d}</span>${MARK[st.k] ? icon(MARK[st.k], { size: 12 }) : ''}</button>`);
   }
   const title = new Date(first + 'T12:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
@@ -52,10 +53,10 @@ function draw(back) {
       <button type="button" class="icon-btn" data-sact="next" aria-label="Next month">${icon('chevron-right', { size: 22 })}</button></div>
       <div class="calgrid" role="group" aria-label="${esc(title)}">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((x) => `<small class="dow">${x}</small>`).join('')}${cells.join('')}</div>
       <ul class="legend"><li><i class="sw all"></i>${icon('check', { size: 12 })} All attended</li><li><i class="sw mixed"></i>${icon('minus', { size: 12 })} Mixed</li><li><i class="sw none"></i>${icon('x', { size: 12 })} All missed</li>
-        <li><i class="sw todo"></i> Not marked</li><li><i class="sw recorded"></i>${icon('check', { size: 12 })} Already marked</li><li><i class="sw holiday"></i> Holiday or no class</li></ul>`,
+        <li><i class="sw exam"></i> Exam day</li><li><i class="sw todo"></i> Not marked</li><li><i class="sw recorded"></i>${icon('check', { size: 12 })} Already marked</li><li><i class="sw holiday"></i> Holiday or no class</li></ul>`,
     acts: {
       prev: () => { ym = shift(ym, -1); draw(back); }, next: () => { ym = shift(ym, 1); draw(back); },
-      open: (el) => { ctx.ui.date = el.dataset.date; ctx.render(); ctx.closeSheet(); ctx.goTo(1); },
+      open: (el) => { ctx.ui.date = el.dataset.date; ctx.render(); ctx.closeSheet(); ctx.goTo(2); },
     },
   });
 }
