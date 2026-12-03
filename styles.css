@@ -1,7 +1,7 @@
 /* Flat design system: teal primary, semantic tokens, 8px rhythm, 44px+ targets. Light and dark are tuned separately. */
 :root {
   --bg: #f6f6f5; --surface: #ffffff; --surface-2: #ecebe9; --text: #1a1a19; --muted: #5a5a56; --line: #dcdbd8;
-  --primary: #0f766e; --on-primary: #ffffff; --primary-soft: #d6efeb; --accent: #c2410c;
+  --primary: #1a1a19; --on-primary: #ffffff; --primary-soft: #ecebe9; --accent: #c2410c; /* ink + one warm accent (from the app icon) */
   --green-bg: #dcfce7; --green-tx: #14532d; --green-fill: #16a34a;
   --amber-bg: #fef3c7; --amber-tx: #78350f; --amber-fill: #d97706;
   --red-bg: #fee2e2; --red-tx: #991b1b; --red-fill: #dc2626;
@@ -15,7 +15,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #111110; --surface: #1b1b1a; --surface-2: #252523; --text: #ececea; --muted: #a3a29d; --line: #333330;
-    --primary: #2dd4bf; --on-primary: #04211e; --primary-soft: #123f3a; --accent: #fb923c;
+    --primary: #ececea; --on-primary: #111110; --primary-soft: #262624; --accent: #fb923c;
     --green-bg: #0f3d24; --green-tx: #9bf0b8; --green-fill: #4ade80;
     --amber-bg: #44300a; --amber-tx: #fcd34d; --amber-fill: #fbbf24;
     --red-bg: #4a1517; --red-tx: #fda4a8; --red-fill: #f87171;
@@ -291,10 +291,21 @@ a { color: var(--primary); }
 .sug .ic { margin-top: 2px; color: var(--primary); } .sug small { display: block; color: var(--muted); font-weight: 400; margin-top: 2px; }
 .addtask { margin-top: 12px; display: grid; gap: 8px; }
 .addrow { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
-/* focus timer bar, above the tabs */
-.focusbar { position: fixed; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 76px); z-index: 40; display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; border-radius: var(--r-md); background: var(--primary); color: var(--on-primary); max-width: 616px; margin: 0 auto; }
-.focusbar[hidden] { display: none; }
-.focusbar .ft { flex: 1; min-width: 0; } .focusbar b { font-size: 1.25rem; font-variant-numeric: tabular-nums; display: block; } .focusbar small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .9; }
-.focusbar button { min-height: 44px; background: transparent; color: inherit; border-color: currentColor; }
-body.focusing .panel { padding-bottom: 96px; }
-body.focusing .toast { bottom: calc(env(safe-area-inset-bottom) + 140px); }
+
+
+/* minimal pass: quiet surfaces, the accent only where it means something */
+.hero { background: var(--surface); color: var(--text); border: 1px solid var(--line); padding: 22px var(--s4) 20px; }
+.hero .big { color: var(--accent); }
+.hero .eyebrow, .hero .when, .hero .sub { color: var(--muted); opacity: 1; }
+.hero .code { color: var(--muted); opacity: 1; }
+.wd.today { border-color: var(--accent); }
+.tab[aria-selected="true"] { color: var(--text); }
+.chip.live { background: var(--accent); color: #111110; }
+.card.now { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.sug .ic { color: var(--accent); }
+.tick { border-color: var(--muted); color: var(--on-primary); }
+.task.done .tick { background: var(--muted); border-color: var(--muted); }
+.addrow { display: grid; grid-template-columns: 1fr 52px; gap: 8px; margin-top: 10px; }
+.addrow button { padding: 0; }
+.card { border-width: 1px; }
+.hsec { margin-top: 32px; }
