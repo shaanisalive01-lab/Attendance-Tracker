@@ -248,3 +248,5 @@ a { color: var(--primary); }
 .plan { font-size: 1.02rem; margin: 6px 0 0; } .risk { padding: 8px 0; border-top: 1px solid var(--line); } .risk:first-of-type { border-top: 0; }
 .cal.exam { box-shadow: inset 0 -3px 0 var(--accent); } .sw.exam { border-color: var(--accent); border-width: 0 0 3px; border-radius: 0; }
 .tab { font-size: .7rem; } .tab .pill { width: 48px; }
+
+.chip.moved { background: var(--amber-bg); color: var(--amber-tx); margin-top: 6px; white-space: normal; }

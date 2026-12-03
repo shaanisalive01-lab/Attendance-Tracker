@@ -78,7 +78,7 @@ export function instancesBetween(state, from, to, opts = {}) {
     }
   }
   for (const e of state.extras || []) {
-    if (e.date >= from && e.date <= to) out.push({ date: e.date, slotId: e.id, subjectId: e.subjectId, start: e.start, end: e.end, room: e.room, type: e.type, status: statusOf(e.date, e.id, e.subjectId), extra: true });
+    if (e.date >= from && e.date <= to) out.push({ date: e.date, slotId: e.id, subjectId: e.subjectId, start: e.start, end: e.end, room: e.room, type: e.type, status: statusOf(e.date, e.id, e.subjectId), extra: true, origin: e.origin || null });
   }
   return out.sort(sortInst);
 }
@@ -218,6 +218,7 @@ export function validateBackup(raw) {
     if (!ids.has(e.subjectId)) errors.push(`${n}: refers to an unknown subject.`);
     if (!TIME_RE.test(e.start || '') || !TIME_RE.test(e.end || '') || e.start >= e.end) errors.push(`${n}: times must be HH:MM with start before end.`);
     if (!TYPES.includes(e.type) || typeof e.room !== 'string') errors.push(`${n}: bad type or room.`);
+    if (e.origin != null && (!isObj(e.origin) || !['move', 'swap', 'replace'].includes(e.origin.kind) || typeof e.origin.slotId !== 'string' || !TIME_RE.test(e.origin.start || ''))) errors.push(`${n}: bad origin.`);
   });
 
   const exams = d.exams ?? [];
@@ -237,7 +238,7 @@ export function validateBackup(raw) {
     opening: Object.fromEntries(Object.entries(d.opening).map(([k, o]) => [k, { attended: o.attended, held: o.held, asOf: o.asOf || null }])),
     logs: Object.fromEntries(Object.entries(d.logs).map(([k, v]) => [k, { sid: v.sid, st: v.st }])),
     holidays: Object.fromEntries(Object.entries(hol).map(([k, v]) => [k, v])),
-    extras: extras.map((e) => ({ id: e.id, date: e.date, subjectId: e.subjectId, start: e.start, end: e.end, type: e.type, room: e.room })),
+    extras: extras.map((e) => ({ id: e.id, date: e.date, subjectId: e.subjectId, start: e.start, end: e.end, type: e.type, room: e.room, ...(e.origin ? { origin: { kind: e.origin.kind, slotId: e.origin.slotId, start: e.origin.start, withSid: typeof e.origin.withSid === 'string' ? e.origin.withSid : '' } } : {}) })),
     exams: exams.map(cleanExam),
     plans: Object.fromEntries(Object.entries(plans).map(([k, v]) => [k, { when: v.when || '', where: String(v.where || '').slice(0, 60), what: String(v.what || '').slice(0, 120), done: !!v.done }])),
   };
@@ -314,21 +315,53 @@ export function skipDayPlan(state, date, threshold = state.settings.threshold) {
 
 /** Put one class at a new time on its date, inside `d` (a draft). Template classes are cancelled for the day and
  *  re-created as a one-off at the new time; one-off classes are simply moved. */
-export function relocateClass(d, inst, start, end, room = inst.room) {
+export function relocateClass(d, inst, start, end, room = inst.room, how = { kind: 'move' }) {
   if (inst.extra) {
     const e = d.extras.find((x) => x.id === inst.slotId);
-    if (e) { e.start = start; e.end = end; e.room = room; }
+    if (e) { e.start = start; e.end = end; e.room = room; if (!e.origin) e.origin = { kind: how.kind, slotId: '', start: inst.start, withSid: how.withSid || '' }; }
     return;
   }
   d.logs[logKey(inst.date, inst.slotId)] = { sid: inst.subjectId, st: 'C' };
-  d.extras.push({ id: `x${newId()}`, date: inst.date, subjectId: inst.subjectId, start, end, type: inst.type, room });
+  // origin remembers where the class came from, so the old slot can be hidden and the change undone
+  d.extras.push({ id: `x${newId()}`, date: inst.date, subjectId: inst.subjectId, start, end, type: inst.type, room,
+    origin: { kind: how.kind, slotId: inst.slotId, start: inst.start, withSid: how.withSid || '' } });
 }
 
 /** Swap the times of two classes on the same day. */
 export function swapClasses(d, a, b) {
   const [as, ae, bs, be] = [a.start, a.end, b.start, b.end];
-  relocateClass(d, a, bs, be); // each class keeps its own room
-  relocateClass(d, b, as, ae);
+  relocateClass(d, a, bs, be, a.room, { kind: 'swap', withSid: b.subjectId }); // each class keeps its own room
+  relocateClass(d, b, as, ae, b.room, { kind: 'swap', withSid: a.subjectId });
+}
+
+/** Put a different subject in this class's place for one day. */
+export function replaceClass(d, inst, subjectId) {
+  if (inst.extra) { const e = d.extras.find((x) => x.id === inst.slotId); if (e) { e.origin = e.origin || { kind: 'replace', slotId: '', start: inst.start, withSid: inst.subjectId }; e.subjectId = subjectId; } return; }
+  d.logs[logKey(inst.date, inst.slotId)] = { sid: inst.subjectId, st: 'C' };
+  d.extras.push({ id: `x${newId()}`, date: inst.date, subjectId, start: inst.start, end: inst.end, type: inst.type === 'lab' ? 'theory' : inst.type, room: inst.room,
+    origin: { kind: 'replace', slotId: inst.slotId, start: inst.start, withSid: inst.subjectId } });
+}
+
+/** Undo a move, swap or replacement: remove the one-off and restore the class it came from. */
+export function undoChange(d, extraId) {
+  const e = d.extras.find((x) => x.id === extraId);
+  if (!e) return false;
+  // a swap has two halves: undo both, or the two classes would clash at one time
+  const partner = e.origin?.kind === 'swap'
+    ? d.extras.find((x) => x.id !== e.id && x.date === e.date && x.origin?.kind === 'swap' && x.subjectId === e.origin.withSid && x.origin.withSid === e.subjectId && x.start === e.origin.start)
+    : null;
+  for (const x of partner ? [e, partner] : [e]) {
+    d.extras = d.extras.filter((y) => y.id !== x.id);
+    for (const k of Object.keys(d.logs)) if (k.endsWith('|' + x.id)) delete d.logs[k];
+    if (x.origin?.slotId) { const k = logKey(x.date, x.origin.slotId); if (d.logs[k]?.st === 'C') delete d.logs[k]; }
+  }
+  return true;
+}
+
+/** Hide timetable classes that were moved, swapped or replaced away (their one-off stands in for them). */
+export function hideReplaced(list, state) {
+  const gone = new Set((state.extras || []).filter((e) => e.origin?.slotId).map((e) => `${e.date}|${e.origin.slotId}`));
+  return list.filter((i) => !(i.status === 'C' && gone.has(`${i.date}|${i.slotId}`)));
 }
 
 /** Classes that can be swapped or moved: not holidays, cancelled or already marked. */

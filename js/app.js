@@ -3,7 +3,7 @@ import { ctx, esc, fmtPct, STATUS_TEXT } from './ctx.js';
 import { createStore } from './store.js';
 import { addDays, formatLong, formatDay, fmtTime, todayISO, isISODate, weekday } from './dates.js';
 import { icon } from './icons.js';
-import { computeStats, instancesBetween, upcomingCounts, logKey, trendSeries, crossingForecast, canRelocate, timeState, minutesBetween, inWords } from './model.js';
+import { computeStats, instancesBetween, upcomingCounts, logKey, trendSeries, crossingForecast, canRelocate, timeState, minutesBetween, inWords, hideReplaced, undoChange } from './model.js';
 import { percent, skipAllowance, recovery, statusOf, meets } from './calc.js';
 import { initSheets, openMenu, openBunk, openSkip, openTimetable, openSettings, openBackup } from './sheets.js';
 import { openExtra } from './extras.js';
@@ -61,10 +61,19 @@ function emptySetup() {
 /** The day's classes in time order. Free periods are included (so they can be filled), unless a class already sits in
  *  that time or the day is a holiday. */
 function dayInstances() {
-  const all = instancesBetween(store.state, ctx.ui.date, ctx.ui.date, { free: true });
+  const all = hideReplaced(instancesBetween(store.state, ctx.ui.date, ctx.ui.date, { free: true }), store.state);
   const classes = all.filter((i) => !i.free);
   const holiday = store.state.holidays[ctx.ui.date] !== undefined;
   return all.filter((i) => !i.free || (!holiday && !classes.some((c) => c.start < i.end && c.end > i.start)));
+}
+/** A clear label for a one-off: where it came from, or that it is an extra class. */
+function originChip(i) {
+  const o = i.origin;
+  if (!o) return '<span class="chip none">Extra class</span>';
+  const was = fmtTime(o.start);
+  if (o.kind === 'swap') return `<span class="chip moved">${icon('history', { size: 14 })}Swapped with ${esc(subjectName(o.withSid))}, was ${was}</span>`;
+  if (o.kind === 'replace') return `<span class="chip moved">${icon('history', { size: 14 })}Instead of ${esc(subjectName(o.withSid))}</span>`;
+  return `<span class="chip moved">${icon('history', { size: 14 })}Moved from ${was}</span>`;
 }
 const freeCard = (i, cls = '') => `<div class="card free ${cls}"><div class="row-top"><div><div class="time">${fmtTime(i.start)} – ${fmtTime(i.end)}</div><div class="subj">Free period</div></div><span class="chip none">${esc(i.label)}</span></div>
   <div class="actions"><button type="button" data-act="fill-free" data-date="${i.date}" data-start="${i.start}" data-end="${i.end}" aria-label="Add a class in the free period ${fmtTime(i.start)} to ${fmtTime(i.end)}">${icon('plus', { size: 18 })}Add a class here</button></div></div>`;
@@ -150,10 +159,11 @@ function renderSchedule() {
           <div class="when">${fmtTime(i.start).replace(' ', '&nbsp;')}<small>${fmtTime(i.end).replace(' ', '&nbsp;')}</small></div>
           <div class="body ${i.type === 'lab' ? 'lab' : ''}">
             <div class="row-top"><div class="subj">${name}</div>${chip}</div>
-            <div class="meta">${i.room ? `<span>${icon('pin', { size: 14 })}${esc(i.room)}</span>` : ''}<span class="chip type">${esc(i.type)}</span>${i.extra ? '<span class="chip none">One-off</span>' : ''}</div>
+            <div class="meta">${i.room ? `<span>${icon('pin', { size: 14 })}${esc(i.room)}</span>` : ''}<span class="chip type">${esc(i.type)}</span>${i.extra ? originChip(i) : ''}</div>
             ${quick}
             ${st !== 'over' && !i.status ? `<button type="button" class="skipbtn" data-act="skip" data-date="${i.date}" data-slot="${esc(i.slotId)}" aria-label="Can I skip ${name} at ${fmtTime(i.start)}?">${icon('zap', { size: 16 })}Can I skip this?</button>` : ''}
             ${st !== 'over' ? swapBtn(i, 'skipbtn') : ''}
+            ${i.extra && i.origin && !i.status ? `<button type="button" class="skipbtn" data-act="undo-change" data-id="${esc(i.slotId)}" aria-label="Undo this change to ${name}">${icon('undo', { size: 16 })}Undo change</button>` : ''}
           </div></div></li>`;
       }).join('') + '</ol>'
         + (ctx.ui.date >= t && list.some((i, k) => isLiveClass(i) && i.status === null && states[k] !== 'over') ? `<div class="actions"><button type="button" data-act="plan-day" data-date="${ctx.ui.date}">${icon('zap', { size: 18 })}Plan this day off</button></div>` : '');
@@ -186,11 +196,11 @@ function renderAttendance() {
       const btn = (code, text, ic) => `<button type="button" data-act="mark" data-fk="m:${i.slotId}:${code}" data-date="${i.date}" data-slot="${esc(i.slotId)}" data-st="${code}"
         aria-pressed="${(i.status ?? 'N') === code}" aria-label="${esc(name)} ${fmtTime(i.start)}: ${text}">${icon(ic, { size: 20 })}${text}</button>`;
       return `<div class="card" role="group" aria-label="${esc(name)}, ${fmtTime(i.start)} to ${fmtTime(i.end)}">
-        <div class="row-top"><div><div class="time">${fmtTime(i.start)} – ${fmtTime(i.end)}${i.extra ? ' · One-off' : ''}${(() => { const st = timeState(i.date, i.start, i.end, todayISO(), nowHHMM()); return st === 'now' ? ' · Now' : st === 'over' && i.date === todayISO() ? ' · Over' : ''; })()}</div><div class="subj">${esc(name)}</div></div>
+        <div class="row-top"><div><div class="time">${fmtTime(i.start)} – ${fmtTime(i.end)}${(() => { const st = timeState(i.date, i.start, i.end, todayISO(), nowHHMM()); return st === 'now' ? ' · Now' : st === 'over' && i.date === todayISO() ? ' · Over' : ''; })()}</div><div class="subj">${esc(name)}</div>${i.extra ? originChip(i) : ''}</div>
         <span class="chip ${statusOf(st.attended, st.held, thr)}">${fmtPct(percent(st.attended, st.held))}</span></div>
         ${locked ? '<p class="hint">Holiday, so nothing to mark.</p>' : `<div class="seg four">${btn('A', 'Attended', 'check')}${btn('M', 'Missed', 'x')}${btn('C', 'No class', 'minus')}${btn('N', 'Not yet', 'clock')}</div>`}
         <div class="meta" style="margin-top:8px"><span>Total so far: ${st.attended} of ${st.held} classes</span>${swapBtn(i, 'ghost')}
-        ${i.extra ? `<button type="button" class="ghost danger" style="min-height:44px" data-act="del-extra" data-id="${esc(i.slotId)}" aria-label="Delete one-off class ${esc(name)}">${icon('trash', { size: 16 })}Delete</button>` : ''}</div></div>`;
+        ${i.extra && i.origin ? `<button type="button" class="ghost" style="min-height:44px" data-act="undo-change" data-id="${esc(i.slotId)}" aria-label="Undo this change to ${esc(name)}">${icon('undo', { size: 16 })}Undo change</button>` : i.extra ? `<button type="button" class="ghost danger" style="min-height:44px" data-act="del-extra" data-id="${esc(i.slotId)}" aria-label="Delete extra class ${esc(name)}">${icon('trash', { size: 16 })}Delete</button>` : ''}</div></div>`;
     }).join('') : (isHoliday ? '' : emptyCard('inbox', 'No classes this day', 'Use the week strip or date picker to find a day with classes. You can mark past and future days.')))
       + `<div class="actions"><button type="button" data-act="add-extra" data-date="${d}">${icon('plus', { size: 18 })}Add a class on this day</button>${isHoliday ? '' : `<button type="button" data-act="holiday" data-date="${d}">${icon('calendar', { size: 18 })}Mark as holiday</button>`}</div>`;
   }
@@ -369,6 +379,7 @@ const actions = {
     store.commit('One-off class deleted', (x) => { x.extras = x.extras.filter((e) => e.id !== id); for (const k of Object.keys(x.logs)) if (k.endsWith('|' + id)) delete x.logs[k]; });
   },
   'plan-day': (el) => openPlanner(el.dataset.date),
+  'undo-change': (el) => { const id = el.dataset.id; store.commit('Change undone', (d) => undoChange(d, id)); },
   skip: (el) => openSkip(el.dataset.date, el.dataset.slot),
   bunk: (el) => openBunk(el.dataset.sid),
   'open-timetable': () => openTimetable(),

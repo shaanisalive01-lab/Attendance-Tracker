@@ -384,3 +384,33 @@ test('plan streak counts consecutive done days ending today or yesterday', () =>
   assert.equal(planStreak(s, '2026-12-03'), 3);
   assert.equal(planStreak(s, '2026-12-06'), 0);
 });
+
+import { replaceClass, undoChange, hideReplaced } from '../js/model.js';
+
+test('moved, swapped and replaced classes remember where they came from; originals are hidden; undo restores', () => {
+  const s = withFree(); // Mon 3 Aug: Maths 09:00, free 10:00, Physics Lab 11:00
+  const day = (st) => hideReplaced(instancesBetween(st, '2026-08-03', '2026-08-03'), st).map((i) => `${i.start} ${i.subjectId}${i.origin ? ' ' + i.origin.kind + '<-' + i.origin.start : ''}`);
+  // swap
+  let d = JSON.parse(JSON.stringify(s));
+  const [a, b] = instancesBetween(d, '2026-08-03', '2026-08-03');
+  swapClasses(d, a, b);
+  assert.deepEqual(day(d), ['09:00 p swap<-11:00', '11:00 m swap<-09:00'], 'only the swapped classes show, each labelled');
+  assert.equal(d.extras[0].origin.withSid, 'p');
+  const id = d.extras.find((e) => e.subjectId === 'm').id;
+  assert.equal(undoChange(d, id), true);
+  assert.deepEqual(day(d), ['09:00 m', '11:00 p'], 'undoing a swap restores both classes, so nothing clashes');
+  assert.equal(d.extras.length, 0);
+  // replace
+  d = JSON.parse(JSON.stringify(s));
+  replaceClass(d, instancesBetween(d, '2026-08-03', '2026-08-03')[0], 'p');
+  assert.deepEqual(day(d), ['09:00 p replace<-09:00', '11:00 p']);
+  assert.equal(d.extras[0].origin.withSid, 'm');
+  // round-trip through a backup keeps origin
+  const r = validateBackup(makeBackup(d));
+  assert.ok(r.ok, r.errors.join(';'));
+  assert.deepEqual(r.state.extras[0].origin, d.extras[0].origin);
+  // a plain "No class" (no replacement) stays visible
+  d = JSON.parse(JSON.stringify(s));
+  d.logs[logKey('2026-08-03', 'd1_0900')] = { sid: 'm', st: 'C' };
+  assert.equal(day(d).length, 2);
+});
