@@ -381,6 +381,9 @@ export function timeState(date, start, end, today, nowHHMM) {
   return 'later';
 }
 
+/** Classes that have finished but have no mark yet. */
+export const unmarkedOver = (list, today, nowHHMM) => list.filter((i) => !i.free && i.status === null && timeState(i.date, i.start, i.end, today, nowHHMM) === 'over');
+
 /** Minutes from a to b (both HH:MM, same day). */
 export const minutesBetween = (a, b) => (Number(b.slice(0, 2)) * 60 + Number(b.slice(3, 5))) - (Number(a.slice(0, 2)) * 60 + Number(a.slice(3, 5)));
 

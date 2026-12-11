@@ -3,7 +3,7 @@ import { ctx, esc, fmtPct, STATUS_TEXT } from './ctx.js';
 import { createStore } from './store.js';
 import { addDays, formatLong, formatDay, fmtTime, todayISO, isISODate, weekday } from './dates.js';
 import { icon } from './icons.js';
-import { normalizePlan, MAX_TASKS, newId, computeStats, instancesBetween, upcomingCounts, logKey, trendSeries, crossingForecast, canRelocate, timeState, minutesBetween, inWords, hideReplaced, undoChange } from './model.js';
+import { normalizePlan, MAX_TASKS, newId, computeStats, instancesBetween, upcomingCounts, logKey, trendSeries, crossingForecast, canRelocate, timeState, minutesBetween, inWords, hideReplaced, undoChange, unmarkedOver } from './model.js';
 import { percent, skipAllowance, recovery, statusOf, meets } from './calc.js';
 import { initSheets, openMenu, openBunk, openSkip, openTimetable, openSettings, openBackup } from './sheets.js';
 import { openExtra } from './extras.js';
@@ -41,11 +41,11 @@ function dayNav(label) {
   return `
   <div class="week" data-swipe="day" role="group" aria-label="Week. Swipe sideways to change day.">${chips}</div>
   <div class="daybar">
-    <button type="button" class="icon-btn" data-act="day-prev" aria-label="Previous day">${icon('chevron-left', { size: 22 })}</button>
-    <div class="title"><strong>${esc(formatDay(d))}</strong><span>${rel || '&nbsp;'}</span></div>
-    ${d === t ? '' : '<button type="button" data-act="day-today" style="min-height:44px;padding:0 12px">Today</button>'}
-    <label class="datepick" title="Pick a date">${icon('calendar', { size: 20 })}<input type="date" aria-label="Jump to date" data-chg="day-pick" value="${d}"></label>
-    <button type="button" class="icon-btn" data-act="day-next" aria-label="Next day">${icon('chevron-right', { size: 22 })}</button>
+    <div class="title"><strong>${esc(formatDay(d))}</strong>${rel ? `<span>${rel}</span>` : ''}</div>
+    ${d === t ? '' : '<button type="button" class="textbtn" data-act="day-today" style="padding:0 8px">Today</button>'}
+    <button type="button" class="icon-btn" data-act="day-prev" aria-label="Previous day">${icon('chevron-left', { size: 20 })}</button>
+    <label class="datepick" title="Pick a date">${icon('calendar', { size: 18 })}<input type="date" aria-label="Jump to date" data-chg="day-pick" value="${d}"></label>
+    <button type="button" class="icon-btn" data-act="day-next" aria-label="Next day">${icon('chevron-right', { size: 20 })}</button>
   </div>`;
 }
 
@@ -69,15 +69,17 @@ function dayInstances() {
 /** A clear label for a one-off: where it came from, or that it is an extra class. */
 function originChip(i) {
   const o = i.origin;
-  if (!o) return '<span class="chip none">Extra class</span>';
+  if (!o) return '<span class="chip">Extra class</span>';
   const was = fmtTime(o.start);
-  if (o.kind === 'swap') return `<span class="chip moved">${icon('history', { size: 14 })}Swapped with ${esc(subjectName(o.withSid))}, was ${was}</span>`;
-  if (o.kind === 'replace') return `<span class="chip moved">${icon('history', { size: 14 })}Instead of ${esc(subjectName(o.withSid))}</span>`;
-  return `<span class="chip moved">${icon('history', { size: 14 })}Moved from ${was}</span>`;
+  if (o.kind === 'swap') return `<span class="chip moved">Swapped with ${esc(subjectName(o.withSid))}, was ${was}</span>`;
+  if (o.kind === 'replace') return `<span class="chip moved">Instead of ${esc(subjectName(o.withSid))}</span>`;
+  return `<span class="chip moved">Moved from ${was}</span>`;
 }
-const freeCard = (i, cls = '') => `<div class="card free ${cls}"><div class="row-top"><div><div class="time">${fmtTime(i.start)} – ${fmtTime(i.end)}</div><div class="subj">Free period</div></div><span class="chip none">${esc(i.label)}</span></div>
-  <div class="actions"><button type="button" data-act="fill-free" data-date="${i.date}" data-start="${i.start}" data-end="${i.end}" aria-label="Add a class in the free period ${fmtTime(i.start)} to ${fmtTime(i.end)}">${icon('plus', { size: 18 })}Add a class here</button></div></div>`;
-const swapBtn = (i, cls = '') => (canRelocate(i) ? `<button type="button" class="${cls}" data-act="swap" data-date="${i.date}" data-slot="${esc(i.slotId)}" aria-label="Swap or move ${esc(subjectName(i.subjectId))} at ${fmtTime(i.start)}">${icon('history', { size: 16 })}Swap or move</button>` : '');
+const timeCol = (i) => `<div class="at">${fmtTime(i.start)}<small>${fmtTime(i.end)}</small></div>`;
+const freeRow = (i, tag, cls = '') => `<${tag} class="row free ${cls}">${timeCol(i)}<div class="head"><span>Free · ${esc(i.label)}</span>
+  <button type="button" class="textbtn" data-act="fill-free" data-date="${i.date}" data-start="${i.start}" data-end="${i.end}" aria-label="Add a class in the free period ${fmtTime(i.start)} to ${fmtTime(i.end)}">${icon('plus', { size: 16 })}Add class</button></div></${tag}>`;
+const swapBtn = (i) => (canRelocate(i) ? `<button type="button" class="textbtn" data-act="swap" data-date="${i.date}" data-slot="${esc(i.slotId)}" aria-label="Swap or move ${esc(subjectName(i.subjectId))} at ${fmtTime(i.start)}">Swap or move</button>` : '');
+const undoChangeBtn = (i) => `<button type="button" class="textbtn" data-act="undo-change" data-id="${esc(i.slotId)}" aria-label="Undo this change to ${esc(subjectName(i.subjectId))}">Undo change</button>`;
 
 // ---------- banners ----------
 function unmarkedEnded() {
@@ -88,7 +90,7 @@ function unmarkedEnded() {
 function remindBanner() {
   if (ctx.ui.date !== todayISO()) return '';
   const n = unmarkedEnded();
-  return n ? `<div class="card banner"><div class="row-top"><div><strong>${n} class${n === 1 ? '' : 'es'} today not marked yet</strong><div class="hint">Takes a few seconds, and keeps your numbers right.</div></div>
+  return n ? `<div class="card banner"><div class="row-top"><strong>${n} class${n === 1 ? '' : 'es'} not marked yet</strong>
     <button type="button" class="primary" data-act="goto-attendance">Mark now</button></div></div>` : '';
 }
 const DAYS_BETWEEN = (a, b) => Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 86400000);
@@ -107,7 +109,7 @@ const holidayCard = (d) => store.state.holidays[d] !== undefined
     <button type="button" data-act="holiday" data-date="${d}">Remove holiday</button></div></div>` : '';
 
 const STATUS_CHIP = {
-  A: ['green', 'check', 'Attended'], M: ['red', 'x', 'Missed'], C: ['none', 'minus', 'No class'], H: ['none', 'minus', 'Holiday'], R: ['type', 'check', 'Already marked'],
+  A: ['green', 'check', 'Attended'], M: ['red', 'x', 'Missed'], C: ['none', 'minus', 'No class'], H: ['none', 'minus', 'Holiday'], R: ['none', 'check', 'Already marked'],
 };
 const statusChip = (st) => (st ? `<span class="chip ${STATUS_CHIP[st][0]}">${icon(STATUS_CHIP[st][1], { size: 14 })}${STATUS_CHIP[st][2]}</span>` : '');
 
@@ -141,32 +143,29 @@ function renderSchedule() {
       body = holidayCard(ctx.ui.date) || emptyCard('inbox', 'No classes this day', outside ? 'This date is outside your semester.' : 'Nothing scheduled in your timetable.');
     } else {
       const { states, next, now } = liveStates(list);
-      body = holidayCard(ctx.ui.date) + `<ol style="list-style:none;margin:0;padding:0">` + list.map((i, k) => {
+      body = holidayCard(ctx.ui.date) + '<ol class="list">' + list.map((i, k) => {
         const st = states[k];
-        if (i.free) return `<li>${freeCard(i, st === 'over' ? 'over' : '')}</li>`;
+        if (i.free) return freeRow(i, 'li', st === 'over' ? 'over' : '');
         const live = isLiveClass(i);
         let chip = statusChip(i.status);
         if (!i.status && live) {
           if (st === 'now') chip = `<span class="chip live">Now · ends ${inWords(minutesBetween(now, i.end))}</span>`;
-          else if (k === next) chip = `<span class="chip type">Next · ${inWords(minutesBetween(now, i.start))}</span>`;
-          else if (st === 'over') chip = '<span class="chip none">Over</span>';
+          else if (k === next) chip = `<span class="chip">Next · ${inWords(minutesBetween(now, i.start))}</span>`;
         }
         const name = esc(subjectName(i.subjectId));
         const quick = st === 'over' && live && !i.status
           ? `<div class="quick" role="group" aria-label="Mark ${name}"><button type="button" data-act="mark" data-date="${i.date}" data-slot="${esc(i.slotId)}" data-st="A" aria-label="${name} ${fmtTime(i.start)}: Attended">${icon('check', { size: 16 })}Attended</button><button type="button" data-act="mark" data-date="${i.date}" data-slot="${esc(i.slotId)}" data-st="M" aria-label="${name} ${fmtTime(i.start)}: Missed">${icon('x', { size: 16 })}Missed</button></div>` : '';
-        return `
-        <li class="card ${st === 'over' ? 'over' : ''} ${st === 'now' && live ? 'now' : ''}"><div class="cls">
-          <div class="when">${fmtTime(i.start).replace(' ', '&nbsp;')}<small>${fmtTime(i.end).replace(' ', '&nbsp;')}</small></div>
-          <div class="body ${i.type === 'lab' ? 'lab' : ''}">
-            <div class="row-top"><div class="subj">${name}</div>${chip}</div>
-            <div class="meta">${i.room ? `<span>${icon('pin', { size: 14 })}${esc(i.room)}</span>` : ''}<span class="chip type">${esc(i.type)}</span>${i.extra ? originChip(i) : ''}</div>
-            ${quick}
-            ${st !== 'over' && !i.status ? `<button type="button" class="skipbtn" data-act="skip" data-date="${i.date}" data-slot="${esc(i.slotId)}" aria-label="Can I skip ${name} at ${fmtTime(i.start)}?">${icon('zap', { size: 16 })}Can I skip this?</button>` : ''}
-            ${st !== 'over' ? swapBtn(i, 'skipbtn') : ''}
-            ${i.extra && i.origin && !i.status ? `<button type="button" class="skipbtn" data-act="undo-change" data-id="${esc(i.slotId)}" aria-label="Undo this change to ${name}">${icon('undo', { size: 16 })}Undo change</button>` : ''}
-          </div></div></li>`;
+        const details = [i.type !== 'theory' ? `<span>${i.type === 'lab' ? 'Lab' : 'Tutorial'}</span>` : '', i.room ? `<span>${icon('pin', { size: 14 })}${esc(i.room)}</span>` : '', i.extra ? originChip(i) : ''].join('');
+        const tools = [
+          st !== 'over' && !i.status ? `<button type="button" class="textbtn" data-act="skip" data-date="${i.date}" data-slot="${esc(i.slotId)}" aria-label="Can I skip ${name} at ${fmtTime(i.start)}?">Can I skip?</button>` : '',
+          st !== 'over' ? swapBtn(i) : '',
+          i.extra && i.origin && !i.status ? undoChangeBtn(i) : '',
+        ].join('');
+        return `<li class="row ${st === 'over' ? 'over' : ''} ${st === 'now' && live ? 'now' : ''}">${timeCol(i)}<div class="grow">
+          <div class="head"><div class="subj">${name}</div>${chip}</div>
+          ${details ? `<div class="meta">${details}</div>` : ''}${quick}${tools ? `<div class="tools">${tools}</div>` : ''}</div></li>`;
       }).join('') + '</ol>'
-        + (ctx.ui.date >= t && list.some((i, k) => isLiveClass(i) && i.status === null && states[k] !== 'over') ? `<div class="actions"><button type="button" data-act="plan-day" data-date="${ctx.ui.date}">${icon('zap', { size: 18 })}Plan this day off</button></div>` : '');
+        + (ctx.ui.date >= t && list.some((i, k) => isLiveClass(i) && i.status === null && states[k] !== 'over') ? `<div class="actions"><button type="button" data-act="plan-day" data-date="${ctx.ui.date}">Plan this day off</button></div>` : '');
     }
   }
   panels[1].innerHTML = dayNav('Schedule') + examBanner(ctx.ui.date) + remindBanner() + backupBanner() + body;
@@ -182,40 +181,37 @@ function renderAttendance() {
     const stats = computeStats(store.state);
     const thr = store.state.settings.threshold;
     const isHoliday = store.state.holidays[d] !== undefined;
-    body = holidayCard(d) + (list.length ? list.map((i) => {
-      if (i.free) return freeCard(i);
+    const pending = unmarkedOver(list, todayISO(), nowHHMM());
+    const allBtn = pending.length > 1 ? `<button type="button" class="primary wide" data-act="all-present">${icon('check', { size: 18 })}Attended all ${pending.length}</button>` : '';
+    const rows = list.map((i) => {
+      if (i.free) return freeRow(i, 'div');
       const st = stats[i.subjectId];
       const name = subjectName(i.subjectId);
-      const locked = i.status === 'H';
+      const when = `${fmtTime(i.start)} – ${fmtTime(i.end)}`;
+      const state = timeState(i.date, i.start, i.end, todayISO(), nowHHMM());
+      const nowTag = state === 'now' ? '<span class="chip live">Now</span>' : '';
+      const head = (right) => `<div class="head"><div class="grow"><div class="subj">${esc(name)}</div><div class="meta"><span>${when}</span>${nowTag}${i.extra ? originChip(i) : ''}</div></div>${right}</div>`;
       if (i.status === 'R') {
         const asOf = store.state.opening[i.subjectId]?.asOf;
-        return `<div class="card recorded" role="group" aria-label="${esc(name)}, ${fmtTime(i.start)}, already marked"><div class="row-top"><div><div class="time">${fmtTime(i.start)} – ${fmtTime(i.end)}</div><div class="subj">${esc(name)}</div></div><span class="chip type">${icon('check', { size: 14 })}Already marked</span></div>
-          <p class="hint" style="margin:8px 0 0">Counted in your attendance totals up to ${esc(formatDay(asOf))}. To change it, edit the totals in Previous attendance.</p></div>`;
+        return `<div class="row stack" role="group" aria-label="${esc(name)}, ${fmtTime(i.start)}, already marked">${head(statusChip('R'))}
+          <div class="meta">In your totals up to ${esc(formatDay(asOf))}. Edit them in Previous attendance</div></div>`;
       }
-      if (i.status === 'C') return `<div class="card cancelled"><div class="row-top"><div><div class="time">${fmtTime(i.start)} – ${fmtTime(i.end)}</div><div class="subj">${esc(name)}</div></div><span class="chip none">${icon('minus', { size: 14 })}No class</span></div><div class="actions"><button type="button" data-act="mark" data-date="${i.date}" data-slot="${esc(i.slotId)}" data-st="N" aria-label="Restore ${esc(name)} at ${fmtTime(i.start)}">Restore this class</button></div></div>`;
+      if (i.status === 'C') return `<div class="row stack cancelled">${head(statusChip('C'))}<div class="tools"><button type="button" class="textbtn" data-act="mark" data-date="${i.date}" data-slot="${esc(i.slotId)}" data-st="N" aria-label="Restore ${esc(name)} at ${fmtTime(i.start)}">Restore this class</button></div></div>`;
       const btn = (code, text, ic) => `<button type="button" data-act="mark" data-fk="m:${i.slotId}:${code}" data-date="${i.date}" data-slot="${esc(i.slotId)}" data-st="${code}"
-        aria-pressed="${(i.status ?? 'N') === code}" aria-label="${esc(name)} ${fmtTime(i.start)}: ${text}">${icon(ic, { size: 20 })}${text}</button>`;
-      return `<div class="card" role="group" aria-label="${esc(name)}, ${fmtTime(i.start)} to ${fmtTime(i.end)}">
-        <div class="row-top"><div><div class="time">${fmtTime(i.start)} – ${fmtTime(i.end)}${(() => { const st = timeState(i.date, i.start, i.end, todayISO(), nowHHMM()); return st === 'now' ? ' · Now' : st === 'over' && i.date === todayISO() ? ' · Over' : ''; })()}</div><div class="subj">${esc(name)}</div>${i.extra ? originChip(i) : ''}</div>
-        <span class="chip ${statusOf(st.attended, st.held, thr)}">${fmtPct(percent(st.attended, st.held))}</span></div>
-        ${locked ? '<p class="hint">Holiday, so nothing to mark.</p>' : `<div class="seg four">${btn('A', 'Attended', 'check')}${btn('M', 'Missed', 'x')}${btn('C', 'No class', 'minus')}${btn('N', 'Not yet', 'clock')}</div>`}
-        <div class="meta" style="margin-top:8px"><span>Total so far: ${st.attended} of ${st.held} classes</span>${swapBtn(i, 'ghost')}
-        ${i.extra && i.origin ? `<button type="button" class="ghost" style="min-height:44px" data-act="undo-change" data-id="${esc(i.slotId)}" aria-label="Undo this change to ${esc(name)}">${icon('undo', { size: 16 })}Undo change</button>` : i.extra ? `<button type="button" class="ghost danger" style="min-height:44px" data-act="del-extra" data-id="${esc(i.slotId)}" aria-label="Delete extra class ${esc(name)}">${icon('trash', { size: 16 })}Delete</button>` : ''}</div></div>`;
-    }).join('') : (isHoliday ? '' : emptyCard('inbox', 'No classes this day', 'Use the week strip or date picker to find a day with classes. You can mark past and future days.')))
-      + `<div class="actions"><button type="button" data-act="add-extra" data-date="${d}">${icon('plus', { size: 18 })}Add a class on this day</button>${isHoliday ? '' : `<button type="button" data-act="holiday" data-date="${d}">${icon('calendar', { size: 18 })}Mark as holiday</button>`}</div>`;
+        aria-pressed="${(i.status ?? 'N') === code}" aria-label="${esc(name)} ${fmtTime(i.start)}: ${text}">${icon(ic, { size: 16 })}${text}</button>`;
+      const edit = i.extra && i.origin ? undoChangeBtn(i) : i.extra ? `<button type="button" class="textbtn" data-act="del-extra" data-id="${esc(i.slotId)}" aria-label="Delete extra class ${esc(name)}">Delete</button>` : '';
+      return `<div class="row stack" role="group" aria-label="${esc(name)}, ${fmtTime(i.start)} to ${fmtTime(i.end)}">
+        ${head(`<span class="pc ${statusOf(st.attended, st.held, thr)}">${fmtPct(percent(st.attended, st.held))}</span>`)}
+        ${i.status === 'H' ? '<div class="meta">Holiday, so nothing to mark</div>' : `<div class="seg four">${btn('A', 'Attended', 'check')}${btn('M', 'Missed', 'x')}${btn('C', 'No class', 'minus')}${btn('N', 'Not yet', 'clock')}</div>`}
+        <div class="tools"><span class="meta">${st.attended} of ${st.held} classes</span><span class="push"></span>${swapBtn(i)}${edit}</div></div>`;
+    }).join('');
+    body = holidayCard(d) + allBtn + (list.length ? `<div class="list">${rows}</div>` : (isHoliday ? '' : emptyCard('inbox', 'No classes this day', 'Use the week strip or date picker to find a day with classes. You can mark past and future days.')))
+      + `<div class="actions"><button type="button" data-act="add-extra" data-date="${d}">${icon('plus', { size: 18 })}Add a class</button>${isHoliday ? '' : `<button type="button" data-act="holiday" data-date="${d}">Mark as holiday</button>`}</div>`;
   }
   panels[2].innerHTML = dayNav('Attendance') + examBanner(ctx.ui.date) + body;
 }
 
 // ---------- Subjects panel ----------
-const CIRC = 2 * Math.PI * 36;
-function ringSvg(p, st, thr) {
-  const off = CIRC * (1 - Math.min(100, p ?? 0) / 100);
-  const a = (thr / 100) * 2 * Math.PI;
-  return `<div class="ring ${st}" aria-hidden="true"><svg width="84" height="84" viewBox="0 0 84 84"><circle class="track" cx="42" cy="42" r="36" fill="none" stroke-width="9"/>
-    <circle class="val" cx="42" cy="42" r="36" fill="none" stroke-width="9" stroke-dasharray="${CIRC.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}"/>
-    <line class="tick" x1="${(42 + 31 * Math.cos(a)).toFixed(1)}" y1="${(42 + 31 * Math.sin(a)).toFixed(1)}" x2="${(42 + 41 * Math.cos(a)).toFixed(1)}" y2="${(42 + 41 * Math.sin(a)).toFixed(1)}" stroke-width="2.5"/></svg><b>${p === null ? '–' : Math.round(p) + '%'}</b></div>`;
-}
 function sparkline(pts, thr) {
   if (pts.length < 2) return '';
   const lo = Math.max(0, Math.min(thr, ...pts.map((p) => p.pct)) - 8), hi = 100, W = 300, H = 56;
@@ -233,37 +229,45 @@ function forecastText(f, thr) {
   if (f.kind === 'recover') return `Attend every class from now and you're back at ${thr}% on ${formatDay(f.date)} (after ${plural(f.count)}).`;
   return `Even attending every remaining class won't get you back to ${thr}% by the end of the semester.`;
 }
+function subjectDetail(sub, x, upcoming, thr, today) {
+  const s = store.state, elig = s.settings.eligibleAt;
+  const fc = forecastText(crossingForecast(s, sub.id, today, thr), thr);
+  const eligible = elig && x.held ? `<p class="chip ${meets(x.attended, x.held, elig) ? 'green' : 'red'}">${meets(x.attended, x.held, elig) ? 'Eligible' : 'Not eligible'} at ${elig}%</p>` : '';
+  return `<div class="sub-detail">
+    <dl class="kv"><dt>Attended</dt><dd>${x.attended} of ${x.held}</dd><dt>Still to come</dt><dd>${upcoming}</dd>
+      <dt>From previous attendance</dt><dd>${x.opening.attended}/${x.opening.held}</dd><dt>Marked in the app</dt><dd>${x.logged.attended}/${x.logged.held}</dd></dl>
+    ${sparkline(trendSeries(s, sub.id), thr)}
+    ${fc ? `<p>${esc(fc)}</p>` : ''}${eligible}
+    <div class="actions"><button type="button" data-act="bunk" data-sid="${sub.id}">Bunk calculator</button></div></div>`;
+}
 function renderStats() {
   const s = store.state;
   const stats = computeStats(s);
   const today = todayISO();
   const up = upcomingCounts(s, today);
-  const thr = s.settings.threshold, elig = s.settings.eligibleAt;
-  const head = `<div class="card flat" style="background:var(--primary-soft)"><div class="row-top"><div><strong>Target ${thr}%</strong><div class="hint">Your own setting, not an official VTU rule. Confirm with your college.</div></div>
-    <button type="button" data-act="open-settings">Change</button></div></div>` + backupBanner();
+  const thr = s.settings.threshold;
+  const head = backupBanner() + `<p class="target-note"><span>Line at ${thr}% is your own target, not an official VTU rule</span><button type="button" class="textbtn" data-act="open-settings">Change</button></p>`;
   if (!s.subjects.length) {
     panels[3].innerHTML = head + emptyCard('chart', 'No subjects yet', 'Subjects appear when you add a timetable, or add them with previous attendance.',
       '<button class="primary" type="button" data-act="open-timetable">Set up timetable</button><button type="button" data-act="open-previous">Add previous attendance</button>');
     return;
   }
-  panels[3].innerHTML = head + s.subjects.map((sub) => {
+  // lowest first, so what needs attention is at the top; subjects with nothing counted go last
+  const rank = (sub) => percent(stats[sub.id].attended, stats[sub.id].held) ?? Infinity;
+  panels[3].innerHTML = head + '<ul class="list">' + [...s.subjects].sort((a, b) => rank(a) - rank(b)).map((sub) => {
     const x = stats[sub.id];
     const p = percent(x.attended, x.held);
     const st = statusOf(x.attended, x.held, thr);
     const skip = skipAllowance(x.attended, x.held, thr), rec = recovery(x.attended, x.held, thr);
-    const tone = st === 'red' ? 'red' : st === 'amber' ? 'amber' : st === 'green' ? 'green' : '';
-    const hint = x.held === 0 ? 'No classes counted yet.' : st === 'red' ? `Attend the next <strong>${rec}</strong> in a row to reach ${thr}%.` : `You can miss <strong>${skip}</strong> more and stay at or above ${thr}%.`;
-    const eligChip = elig && x.held ? `<span class="chip ${meets(x.attended, x.held, elig) ? 'green' : 'red'}">${icon(meets(x.attended, x.held, elig) ? 'check' : 'x', { size: 14 })}${meets(x.attended, x.held, elig) ? 'Eligible' : 'Not eligible'} at ${elig}%</span>` : '';
-    const fc = forecastText(crossingForecast(s, sub.id, today, thr), thr);
-    return `<section class="card" aria-label="${esc(sub.name)}">
-      <div class="subhead">${ringSvg(p, st, thr)}<div><div class="subj">${esc(sub.name)}</div>
-        <div class="pct" aria-label="${p === null ? 'no data' : p.toFixed(1) + ' percent'}">${fmtPct(p)}</div><span class="chip ${st}">${STATUS_TEXT[st]}</span> ${eligChip}</div></div>
-      <div class="stats3"><div class="stat"><small>Held</small><strong>${x.held}</strong></div><div class="stat"><small>Attended</small><strong>${x.attended}</strong></div><div class="stat"><small>Upcoming</small><strong>${up[sub.id]}</strong></div></div>
-      ${sparkline(trendSeries(s, sub.id), thr)}
-      <p class="meta" style="margin:0 0 10px">Manual opening ${x.opening.attended}/${x.opening.held} · Logged ${x.logged.attended}/${x.logged.held}</p>
-      <div class="callout ${tone}">${icon(st === 'red' ? 'alert' : 'info', { size: 18 })}<span>${hint}${fc ? `<br>${esc(fc)}` : ''}</span></div>
-      <div class="actions"><button type="button" data-act="bunk" data-sid="${sub.id}">${icon('zap', { size: 18 })}Bunk calculator</button></div></section>`;
-  }).join('');
+    const unreachable = st === 'red' && crossingForecast(s, sub.id, today, thr)?.kind === 'unreachable';
+    const hint = x.held === 0 ? 'No classes counted yet' : unreachable ? `Can't reach ${thr}% this semester` : st === 'red' ? `Attend the next ${rec} in a row` : skip ? `Can miss ${skip}` : "Can't miss the next one";
+    const open = ctx.ui.openSubject === sub.id;
+    return `<li class="sub-item"><button type="button" class="sub-row" data-act="sub-open" data-sid="${sub.id}" data-fk="sub:${sub.id}" aria-expanded="${open}">
+        <span class="head"><span class="subj">${esc(sub.name)}</span><span class="pc ${st}">${fmtPct(p)}</span></span>
+        <span class="gauge ${st}" aria-hidden="true"><i style="width:${Math.min(100, p ?? 0).toFixed(1)}%"></i><b style="left:${thr}%"></b></span>
+        <span class="meta">${hint}<span class="sr-only">, ${STATUS_TEXT[st]}</span></span></button>
+      ${open ? subjectDetail(sub, x, up[sub.id], thr, today) : ''}</li>`;
+  }).join('') + '</ul>';
 }
 
 const TITLES = ['Home', 'Schedule', 'Attendance', 'Subjects'];
@@ -353,8 +357,13 @@ const actions = {
     });
   },
   'goto-attendance': () => goTo(2),
+  'sub-open': (el) => { ctx.ui.openSubject = ctx.ui.openSubject === el.dataset.sid ? null : el.dataset.sid; render(); },
+  'all-present': () => {
+    const pending = unmarkedOver(dayInstances(), todayISO(), nowHHMM());
+    if (!pending.length) return;
+    store.commit(`${pending.length} classes marked attended`, (d) => { for (const i of pending) d.logs[logKey(i.date, i.slotId)] = { sid: i.subjectId, st: 'A' }; });
+  },
   'open-exams': () => openExams(),
-  'exam-ready': (el) => { const id = el.dataset.id, v = Number(el.dataset.v); store.commit('Readiness updated', (d) => { const e = d.exams.find((x) => x.id === id); if (e) e.readiness = v; }); },
   'task-add': () => {
     const text = ($('#taskText')?.value || '').replace(/\s+/g, ' ').trim();
     if (!text) { ctx.toast('Type a small, specific task first'); $('#taskText')?.focus(); return; }

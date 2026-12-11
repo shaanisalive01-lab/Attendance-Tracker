@@ -4,7 +4,7 @@
 import { ctx, esc, fmtPct } from './ctx.js';
 import { icon } from './icons.js';
 import { fmtTime, formatDay, todayISO } from './dates.js';
-import { upcomingExams, daysUntil, studyDaysBefore, computeStats, crossingForecast, minutesBetween, normalizePlan, studySuggestions, MAX_TASKS } from './model.js';
+import { upcomingExams, daysUntil, computeStats, crossingForecast, minutesBetween, normalizePlan, studySuggestions, MAX_TASKS } from './model.js';
 import { percent, statusOf } from './calc.js';
 
 const nowHHMM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
@@ -34,14 +34,12 @@ export function renderHome() {
     const next = ups[0];
     const series = next.series ? ups.filter((e) => e.series === next.series) : [next];
     const cd = countdown(next, today, now);
-    const study = studyDaysBefore(s, today, series[0].date);
     const seriesDays = new Set(series.map((e) => e.date)).size;
     html += `<section class="hero" aria-label="Next exam">
-      <div class="eyebrow">${esc(next.series || 'Next exam')} · ${esc(KIND[next.kind] || 'Exam')}</div>
-      <div class="count"><span class="big">${esc(cd.big)}</span><span class="unit">${esc(cd.unit)}</span></div>
-      <div class="what">${esc(examName(next))}${next.code && next.title ? ` <span class="code">${esc(next.code)}</span>` : ''}</div>
-      <div class="when">${esc(formatDay(next.date))}${next.start ? ` · ${fmtTime(next.start)}` : ''}</div>
-      <div class="sub">${series.length > 1 ? `${series.length} papers over ${seriesDays} days. ` : ''}${study} day${study === 1 ? '' : 's'} to prepare. A little each day is plenty.</div>
+      <div class="count"><span class="big">${esc(cd.big)}</span><span class="unit">${cd.unit === 'days' ? 'days to' : esc(cd.unit)}</span></div>
+      <div class="what">${esc(examName(next))}</div>
+      <div class="when">${esc(next.series || KIND[next.kind] || 'Exam')} · ${esc(formatDay(next.date))}${next.start ? ` · ${fmtTime(next.start)}` : ''}</div>
+      ${series.length > 1 ? `<div class="when">${series.length} papers over ${seriesDays} days</div>` : ''}
     </section>`;
   }
 
@@ -54,12 +52,12 @@ export function renderHome() {
         <div class="grow"><div class="ttext">${esc(t.text)}</div>${t.sid && subjectName(t.sid) ? `<div class="meta">${esc(subjectName(t.sid))}</div>` : ''}</div>
         <button type="button" class="icon-btn ghost" data-act="task-del" data-id="${esc(t.id)}" aria-label="Remove ${esc(t.text)}">${icon('x', { size: 18 })}</button></li>`).join('')}</ul>`;
   } else {
-    html += '<p class="hint" style="margin-top:0">No pressure. Pick one that fits your day.</p>';
+    html += '<p class="hint lead-in">No pressure. Tap one if it fits your day</p>';
   }
   const have = new Set(tasks.map((t) => t.text.toLowerCase()));
   const sugs = tasks.length < 3 ? studySuggestions(s, today, now, subjectName).filter((x) => !have.has(x.text.toLowerCase())) : [];
   if (sugs.length) {
-    html += `<div class="sugs">${tasks.length ? '<div class="meta" style="margin-bottom:6px">More ideas</div>' : ''}${sugs.map((x) =>
+    html += `<div class="sugs">${tasks.length ? '<div class="meta sugs-label">More ideas</div>' : ''}${sugs.map((x) =>
       `<button type="button" class="sug" data-act="task-suggest" data-text="${esc(x.text)}" data-sid="${esc(x.sid)}" data-mins="${x.mins}" aria-label="Add to today: ${esc(x.text)}">${icon('plus', { size: 16 })}<span>${esc(x.text)}</span></button>`).join('')}</div>`;
   }
   if (tasks.length < MAX_TASKS) {
@@ -74,15 +72,15 @@ export function renderHome() {
   if (risky.length) {
     html += `<section class="hsec"><h2 class="htitle">Attendance to fix</h2><ul class="hlist">${risky.map(({ sub, x }) => {
       const f = crossingForecast(s, sub.id, today, thr);
-      const line = f?.kind === 'recover' ? `Attend every class: back at ${thr}% on ${formatDay(f.date)}` : f?.kind === 'unreachable' ? `Can't reach ${thr}% this semester. Talk to your class advisor.` : '';
-      return `<li><div class="grow"><div class="subj">${esc(sub.name)}</div><div class="meta">${esc(line)}</div></div><span class="chip red">${fmtPct(percent(x.attended, x.held))}</span></li>`;
+      const line = f?.kind === 'recover' ? `Attend every class: back at ${thr}% on ${formatDay(f.date)}` : f?.kind === 'unreachable' ? `Can't reach ${thr}% this semester. Talk to your class advisor` : '';
+      return `<li><div class="grow"><div class="subj">${esc(sub.name)}</div><div class="meta">${esc(line)}</div></div><span class="pc red">${fmtPct(percent(x.attended, x.held))}</span></li>`;
     }).join('')}</ul></section>`;
   }
 
   // what's coming
-  if (ups.length) {
+  if (ups.length > 1) {
     html += `<section class="hsec"><div class="hrow"><h2 class="htitle">Coming up</h2><button type="button" class="ghost link" data-act="open-exams">All exams</button></div>
-      <ul class="hlist">${ups.slice(0, 5).map((e) => { const d = daysUntil(e.date, today); return `<li><div class="dleft"><b>${d}</b><small>${d === 1 ? 'day' : 'days'}</small></div>
+      <ul class="hlist">${ups.slice(1, 5).map((e) => { const d = daysUntil(e.date, today); return `<li><div class="dleft"><b>${d}</b><small>${d === 1 ? 'day' : 'days'}</small></div>
         <div class="grow"><div class="subj">${esc(examName(e))}</div><div class="meta">${esc(e.series || '')} · ${esc(formatDay(e.date))}${e.start ? ` · ${fmtTime(e.start)}` : ''}</div></div></li>`; }).join('')}</ul></section>`;
   }
   return html;
