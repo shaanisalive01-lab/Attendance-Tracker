@@ -9,6 +9,7 @@ import { initSheets, openMenu, openBunk, openSkip, openTimetable, openSettings, 
 import { openExtra } from './extras.js';
 import { openSwap } from './swap.js';
 import { renderHome, examName } from './home.js';
+import { miniDialHTML, sweepDial } from './dial.js';
 import { openExams } from './exams.js';
 import { openPlanner } from './planner.js';
 import { createVault } from './vault.js';
@@ -126,7 +127,7 @@ function classRow(i, ctxInfo) {
   const kind = i.type === 'lab' ? '<span>Lab</span>' : i.type === 'tutorial' ? '<span>Tutorial</span>' : '';
   const room = i.room ? `<span>${icon('pin', { size: 14 })}${esc(i.room)}</span>` : '';
   const head = (right) => `<div class="head"><div class="grow"><div class="subj">${esc(name)}</div><div class="meta"><span>${when}</span>${kind}${room}${tag}${i.extra ? originChip(i) : ''}</div></div>${right}</div>`;
-  const row = (cls, inner, aria) => `<div class="row stack ${cls} ${state === 'now' && live ? 'now' : ''}" role="group" aria-label="${esc(name)}, ${aria}">${inner}</div>`;
+  const row = (cls, inner, aria) => `<div class="row stack s-${i.status ?? 'N'} ${cls} ${state === 'now' && live ? 'now' : ''}" role="group" aria-label="${esc(name)}, ${aria}">${inner}</div>`;
   if (i.status === 'R') {
     const asOf = store.state.opening[i.subjectId]?.asOf;
     return row('', `${head(statusChip('R'))}<div class="meta">In your totals up to ${esc(formatDay(asOf))}. Edit them in Previous attendance</div>`, `${fmtTime(i.start)}, already marked`);
@@ -157,7 +158,7 @@ function renderToday() {
     const rows = list.map((i, k) => classRow(i, { ...info, isNext: k === nextIdx })).join('');
     const canPlan = d >= today && list.some((i) => isLiveClass(i) && i.status === null && timeState(i.date, i.start, i.end, today, now) !== 'over');
     body = holidayCard(d) + allBtn
-      + (list.length ? `<div class="list">${rows}</div>` : (isHoliday ? '' : emptyCard('inbox', 'No classes this day', d < store.state.settings.semStart || d > store.state.settings.semEnd ? 'This date is outside your semester.' : 'Nothing is scheduled in your timetable. Use the week strip to find a day with classes.')))
+      + (list.length ? `<div class="list tl">${rows}</div>` : (isHoliday ? '' : emptyCard('inbox', 'No classes this day', d < store.state.settings.semStart || d > store.state.settings.semEnd ? 'This date is outside your semester.' : 'Nothing is scheduled in your timetable. Use the week strip to find a day with classes.')))
       + `<div class="actions"><button type="button" data-act="add-extra" data-date="${d}">${icon('plus', { size: 18 })}Add a class</button>${isHoliday ? '' : `<button type="button" data-act="holiday" data-date="${d}">Mark as holiday</button>`}${canPlan ? `<button type="button" data-act="plan-day" data-date="${d}">Plan this day off</button>` : ''}</div>`;
   }
   panels[1].innerHTML = dayNav('Today') + examBanner(d) + body;
@@ -215,9 +216,9 @@ function renderStats() {
     const hint = x.held === 0 ? 'No classes counted yet' : unreachable ? `Can't reach ${thr}% this semester` : st === 'red' ? `Attend the next ${rec} in a row` : skip ? `Can miss ${skip}` : "Can't miss the next one";
     const open = ctx.ui.openSubject === sub.id;
     return `<li class="sub-item"><button type="button" class="sub-row" data-act="sub-open" data-sid="${sub.id}" data-fk="sub:${sub.id}" aria-expanded="${open}">
-        <span class="head"><span class="subj">${esc(sub.name)}</span><span class="pc ${st}">${fmtPct(p)}</span></span>
-        <span class="gauge ${st}" aria-hidden="true"><i style="width:${Math.min(100, p ?? 0).toFixed(1)}%"></i><b style="left:${thr}%"></b></span>
-        <span class="meta">${hint}<span class="sr-only">, ${STATUS_TEXT[st]}</span></span></button>
+        ${miniDialHTML(p, thr, st)}
+        <span class="grow"><span class="head"><span class="subj">${esc(sub.name)}</span><span class="pc ${st}">${fmtPct(p)}</span></span>
+        <span class="meta">${hint}<span class="sr-only">, ${STATUS_TEXT[st]}</span></span></span></button>
       ${open ? subjectDetail(sub, x, up[sub.id], thr, today) : ''}</li>`;
   }).join('') + '</ul>';
 }
@@ -387,6 +388,15 @@ function addTask(t) {
   editTasks((list) => [...list, { id: `t${newId()}`, text: t.text.slice(0, 120), sid: t.sid || '', mins: t.mins, done: false }], 'Task added');
 }
 
+// ---------- start-up sweep ----------
+// On app open (and when you come back after a while) the needle revs to full and settles on the real number.
+function bootDial() {
+  const dial = panels[0].querySelector('.dial');
+  if (dial) sweepDial(dial, panels[0].querySelector('[data-num]'), Number(dial.dataset.pct));
+}
+let hiddenAt = 0;
+const RESUME_SWEEP_MS = 5 * 60 * 1000;
+
 // ---------- start ----------
 localStorage.removeItem('attendance-tracker/focus'); // the focus timer was removed
 
@@ -401,13 +411,18 @@ setInterval(() => {
   lastMinute = sig;
   render(); // keeps Now / Next / Over current
 }, 15000);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !document.body.classList.contains('locked')) render(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+  if (document.body.classList.contains('locked')) return;
+  render();
+  if (hiddenAt && Date.now() - hiddenAt > RESUME_SWEEP_MS && current === 0) bootDial();
+});
 function wipeEverything() {
   ctx.vault.erase();
   for (const k of Object.keys(localStorage)) if (k.startsWith('attendance-tracker/')) localStorage.removeItem(k);
   location.reload();
 }
-initLock(ctx.vault, { wipeAll: wipeEverything, unlocked: () => render(), changed: () => {} });
+initLock(ctx.vault, { wipeAll: wipeEverything, unlocked: () => { render(); if (current === 0) requestAnimationFrame(bootDial); }, changed: () => {} });
 $('#undoBtn').innerHTML = icon('undo', { size: 22 });
 $('#menuBtn').innerHTML = icon('menu', { size: 22 });
 document.querySelectorAll('[data-ic]').forEach((el) => { el.innerHTML = icon(el.dataset.ic, { size: 22 }); });
@@ -417,4 +432,5 @@ const view = (params.get('open') || 'home').toLowerCase();
 if (isISODate(params.get('date'))) ctx.ui.date = params.get('date');
 render();
 setCurrent(VIEWS[view] ?? 0);
+if (current === 0) requestAnimationFrame(bootDial);
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});

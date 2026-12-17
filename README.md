@@ -144,6 +144,6 @@ You asked for one agent per role. I did the roles in sequence myself (architectu
 
 ## Layout and next semester
 
-- Three tabs: **Home** (exam countdown, overall attendance half-circle with your target marked, study ideas), **Today** (the day's classes with what is on now, and marking), **Subjects** (lowest percentage first, tap one for details).
+- Three tabs: **Home** (an overall-attendance dial that revs to full and settles on your number each time you open the app, with your target marked; then the exam countdown and study ideas), **Today** (the day's classes with what is on now, and marking), **Subjects** (lowest percentage first, tap one for details).
 - The page scrolls like a normal web page with a pinned header and tab bar, so pinch-zoom and the on-screen keyboard cannot push the interface out of view.
 - **Menu > Settings > Start a new semester** downloads a backup of the finished semester, then clears the timetable, subjects, marks and exams. Your target percentage, eligibility number and name stay. Undo is available straight afterwards.

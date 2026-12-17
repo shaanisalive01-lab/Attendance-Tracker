@@ -65,3 +65,30 @@ test('newSemesterState clears the old term but keeps the choices that carry over
   assert.equal(next.settings.lastBackup, '2026-12-11');
   assert.equal(old.subjects.length, 1, 'the old state is not changed');
 });
+
+import { needleAngle, sweepValue, SWEEP_MS } from '../js/dial.js';
+
+test('needleAngle points left at 0, up at 50 and right at 100', () => {
+  assert.equal(needleAngle(0), -90);
+  assert.equal(needleAngle(50), 0);
+  assert.equal(needleAngle(100), 90);
+});
+
+test('sweepValue revs to full, holds, then settles exactly on the real percentage', () => {
+  assert.equal(sweepValue(0, 74.3), 0);
+  assert.equal(sweepValue(SWEEP_MS.up, 74.3), 100);
+  assert.equal(sweepValue(SWEEP_MS.up + SWEEP_MS.hold / 2, 74.3), 100);
+  assert.equal(sweepValue(SWEEP_MS.up + SWEEP_MS.hold + SWEEP_MS.down, 74.3), 74.3);
+  assert.equal(sweepValue(60000, 74.3), 74.3);
+});
+
+test('sweepValue only rises on the way up and only falls on the way down', () => {
+  let prev = -1;
+  for (let t = 0; t <= SWEEP_MS.up; t += 40) { const v = sweepValue(t, 40); assert.ok(v >= prev); prev = v; }
+  prev = 101;
+  for (let t = SWEEP_MS.up + SWEEP_MS.hold; t <= SWEEP_MS.up + SWEEP_MS.hold + SWEEP_MS.down; t += 40) { const v = sweepValue(t, 40); assert.ok(v <= prev); prev = v; }
+});
+
+test('sweepValue never goes above 100 or below 0', () => {
+  for (let t = 0; t < 4000; t += 25) { const v = sweepValue(t, 100); assert.ok(v >= 0 && v <= 100); }
+});
