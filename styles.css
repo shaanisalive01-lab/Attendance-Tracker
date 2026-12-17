@@ -1,8 +1,8 @@
 /* Instrument cluster: a dark, quiet surface where the gauge is the one bright thing.
-   Orange (from the app icon) marks the needle, "now" and the primary moments. 4px grid, 44px targets, light and dark tuned separately. */
+   Ice blue marks the needle, "now" and the primary moments. 4px grid, 44px targets, light and dark tuned separately. */
 :root {
   --bg: #f2f2ef; --surface: #ffffff; --surface-2: #e8e8e4; --text: #0e0e10; --muted: #5d5d64; --line: rgba(14, 14, 16, .10);
-  --edge: rgba(14, 14, 16, .24); --accent: #c2410c; --on-accent: #ffffff; --glass: rgba(242, 242, 239, .82);
+  --edge: rgba(14, 14, 16, .24); --accent: #0a6fa8; --on-accent: #ffffff; --glass: rgba(242, 242, 239, .82);
   --green-bg: #dff3e5; --green-tx: #176a3a; --green-fill: #249a52;
   --amber-bg: #fbefc9; --amber-tx: #7a5200; --amber-fill: #c78a00;
   --red-bg: #fbe3e0; --red-tx: #a3241b; --red-fill: #d9382d;
@@ -15,7 +15,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #08080a; --surface: #131316; --surface-2: #1c1c20; --text: #f4f4f1; --muted: #9b9ba3; --line: rgba(255, 255, 255, .08);
-    --edge: rgba(255, 255, 255, .2); --accent: #ff7a1a; --on-accent: #1b0e03; --glass: rgba(8, 8, 10, .78);
+    --edge: rgba(255, 255, 255, .2); --accent: #5ac8fa; --on-accent: #04202e; --glass: rgba(8, 8, 10, .78);
     --green-bg: #12301d; --green-tx: #7fe3a1; --green-fill: #30d158;
     --amber-bg: #342a0b; --amber-tx: #ffd666; --amber-fill: #ffd60a;
     --red-bg: #3a1815; --red-tx: #ff9b92; --red-fill: #ff453a;
