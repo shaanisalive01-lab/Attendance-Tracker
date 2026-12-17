@@ -162,3 +162,7 @@ The **Schedule** tab has **Add to Apple Calendar**. It builds an `.ics` file fro
 ## Reading an exam timetable
 
 **Schedule > Read exam timetable** (also in Menu > Exams) reads a photo, a screenshot, the first page of a PDF, or pasted text. It finds each date, time range and course code, matches the code to your subjects where it can, and shows every paper on a review screen. Rows with a guessed year, a missing time or a missing end time are highlighted. Nothing is saved until you press Save, and papers already saved are skipped. The reading engine runs on the phone and is downloaded once.
+
+## Look
+
+Sticker style: thick outlines, hard shadows, loud flat colour. Orange, electric blue, mint, coral and butter on a pale-blue page in light mode and an ink-navy page in dark mode. Home shows an **attendance battery** of ten cells that fills to full and drains to your real number each time the app opens (tap it to replay). Subjects are sticker cards with an emoji that shows how each one is doing.

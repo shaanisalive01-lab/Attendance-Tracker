@@ -9,7 +9,7 @@ import { initSheets, openMenu, openBunk, openSkip, openTimetable, openSettings, 
 import { openExtra } from './extras.js';
 import { openSwap } from './swap.js';
 import { renderHome, examName } from './home.js';
-import { dialHTML, miniDialHTML, sweepDial } from './dial.js';
+import { batteryHTML, sweepBattery } from './dial.js';
 import { openExams, importExamList } from './exams.js';
 import { renderScheduleTab, scheduleActions } from './calendar-export.js';
 import { haptic } from './haptics.js';
@@ -138,11 +138,11 @@ function classRow(i, ctxInfo) {
   if (i.status === 'C') {
     return row('cancelled', `${head(statusChip('C'))}<div class="tools"><button type="button" class="textbtn" data-act="mark" data-date="${i.date}" data-slot="${esc(i.slotId)}" data-st="N" aria-label="Restore ${esc(name)} at ${fmtTime(i.start)}">Restore this class</button></div>`, `${fmtTime(i.start)}, no class`);
   }
-  const btn = (code, text, ic) => `<button type="button" data-act="mark" data-fk="m:${i.slotId}:${code}" data-date="${i.date}" data-slot="${esc(i.slotId)}" data-st="${code}"
-    aria-pressed="${(i.status ?? 'N') === code}" aria-label="${esc(name)} ${fmtTime(i.start)}: ${text}">${icon(ic, { size: 16 })}${text}</button>`;
+  const btn = (code, text, ic, shown) => `<button type="button" data-act="mark" data-fk="m:${i.slotId}:${code}" data-date="${i.date}" data-slot="${esc(i.slotId)}" data-st="${code}"
+    aria-pressed="${(i.status ?? 'N') === code}" aria-label="${esc(name)} ${fmtTime(i.start)}: ${text}"><span aria-hidden="true">${ic}</span>${shown}</button>`;
   const skip = !i.status && state !== 'over' ? `<button type="button" class="textbtn" data-act="skip" data-date="${i.date}" data-slot="${esc(i.slotId)}" aria-label="Can I skip ${esc(name)} at ${fmtTime(i.start)}?">Can I skip?</button>` : '';
   const edit = i.extra && i.origin ? undoChangeBtn(i) : i.extra ? `<button type="button" class="textbtn" data-act="del-extra" data-id="${esc(i.slotId)}" aria-label="Delete extra class ${esc(name)}">Delete</button>` : '';
-  const marks = i.status === 'H' ? '<div class="meta">Holiday, so nothing to mark</div>' : `<div class="seg four">${btn('A', 'Attended', 'check')}${btn('M', 'Missed', 'x')}${btn('C', 'No class', 'minus')}${btn('N', 'Not yet', 'clock')}</div>`;
+  const marks = i.status === 'H' ? '<div class="meta">Holiday, so nothing to mark</div>' : `<div class="seg four">${btn('A', 'Attended', '✅', 'Went')}${btn('M', 'Missed', '❌', 'Skipped')}${btn('C', 'No class', '😴', 'None')}${btn('N', 'Not yet', '⏳', 'Later')}</div>`;
   return row('', `${head(`<span class="pc ${statusOf(st.attended, st.held, thr)}">${fmtPct(percent(st.attended, st.held))}</span>`)}${marks}
     <div class="tools"><span class="meta">${st.attended} of ${st.held} classes</span><span class="push"></span>${skip}${swapBtn(i)}${edit}</div>`, `${fmtTime(i.start)} to ${fmtTime(i.end)}`);
 }
@@ -194,7 +194,7 @@ function openSubjectSheet(sid) {
   const eligible = elig && x.held ? `<p class="chip ${meets(x.attended, x.held, elig) ? 'green' : 'red'}">${meets(x.attended, x.held, elig) ? 'Eligible' : 'Not eligible'} at ${elig}%</p>` : '';
   showSheet({
     title: sub.name, back: null,
-    html: `<section class="cluster">${dialHTML(p ?? 0, thr, st, `${sub.name}: ${fmtPct(p)}`)}<div class="read"><b class="num ${st}" data-num>${fmtPct(p)}</b><span class="of">${x.attended} of ${x.held} classes · target ${thr}%</span></div></section>
+    html: `<section class="cluster ${st}"><div class="lbl">Attendance battery</div><b class="num" data-num>${fmtPct(p)}</b>${batteryHTML(p ?? 0, thr, st, `${sub.name}: ${fmtPct(p)}`)}<p class="cap">${x.attended} of ${x.held} classes · target ${thr}%</p></section>
     <dl class="kv" style="margin-top:20px"><dt>Still to come</dt><dd>${upcomingCounts(s, today)[sid]}</dd>
       <dt>From previous attendance</dt><dd>${x.opening.attended}/${x.opening.held}</dd><dt>Marked in the app</dt><dd>${x.logged.attended}/${x.logged.held}</dd></dl>
     ${sparkline(trendSeries(s, sid), thr)}${fc ? `<p class="small">${esc(fc)}</p>` : ''}${eligible}
@@ -224,7 +224,7 @@ function renderStats() {
     const unreachable = st === 'red' && crossingForecast(s, sub.id, today, thr)?.kind === 'unreachable';
     const hint = x.held === 0 ? 'Nothing counted yet' : unreachable ? `Can't reach ${thr}% this semester` : st === 'red' ? `Attend the next ${rec} in a row` : skip ? `Can miss ${skip}` : "Can't miss the next one";
     return `<li><button type="button" class="tile ${st}" data-act="sub-open" data-sid="${sub.id}" data-fk="sub:${sub.id}" aria-label="${esc(sub.name)}, ${fmtPct(p)}, ${hint}">
-        ${miniDialHTML(p, thr, st)}<span class="pc ${st}">${fmtPct(p)}</span><span class="subj">${esc(sub.name)}</span><span class="meta">${hint}</span></button></li>`;
+        <span class="emo" aria-hidden="true">${p >= 90 ? '🔥' : st === 'green' ? '😎' : st === 'amber' ? '😬' : st === 'red' ? '💀' : '🫥'}</span><span class="pc ${st}">${fmtPct(p)}</span><span class="subj">${esc(sub.name)}</span><span class="meta">${hint}</span></button></li>`;
   }).join('') + '</ul>';
 }
 
@@ -245,7 +245,7 @@ function renderMini() {
     ${np.kind !== 'next' && i.status === null ? mark('A', 'check', 'Mark attended') + mark('M', 'x', 'Mark missed') : ''}`;
 }
 
-const TITLES = ['Home', 'Today', 'Schedule', 'Subjects'];
+const TITLES = ['Hey bestie', 'Today', 'Schedule', 'Subjects'];
 function liveSubtitle() {
   if (ctx.ui.date !== todayISO()) return formatLong(ctx.ui.date);
   const list = dayInstances().filter(isLiveClass);
@@ -327,7 +327,7 @@ const actions = {
     const { date, slot, sid, st } = el.dataset;
     store.commit(`${subjectName(sid)} marked ${st === 'A' ? 'attended' : 'missed'}`, (d) => { d.logs[logKey(date, slot)] = { sid, st }; });
   },
-  'dial-replay': (el) => sweepDial(el, el.parentElement.querySelector('[data-num]'), Number(el.dataset.pct), () => haptic('tap')),
+  'dial-replay': (el) => sweepBattery(el, el.parentElement.querySelector('[data-num]'), Number(el.dataset.pct), () => haptic('tap')),
   'all-present': () => {
     const pending = unmarkedOver(dayInstances(), todayISO(), nowHHMM());
     if (!pending.length) return;
@@ -419,8 +419,8 @@ function addTask(t) {
 // ---------- start-up sweep ----------
 // On app open (and when you come back after a while) the needle revs to full and settles on the real number.
 function bootDial() {
-  const dial = panels[0].querySelector('.dial');
-  if (dial) sweepDial(dial, panels[0].querySelector('[data-num]'), Number(dial.dataset.pct));
+  const meter = panels[0].querySelector('.battery');
+  if (meter) sweepBattery(meter, panels[0].querySelector('[data-num]'), Number(meter.dataset.pct));
 }
 let hiddenAt = 0;
 const RESUME_SWEEP_MS = 5 * 60 * 1000;

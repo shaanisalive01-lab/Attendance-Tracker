@@ -6,7 +6,7 @@ import { icon } from './icons.js';
 import { fmtTime, formatDay, todayISO } from './dates.js';
 import { upcomingExams, daysUntil, computeStats, overallStats, crossingForecast, minutesBetween, normalizePlan, studySuggestions, MAX_TASKS } from './model.js';
 import { percent, statusOf, skipAllowance, recovery } from './calc.js';
-import { dialHTML } from './dial.js';
+import { batteryHTML } from './dial.js';
 
 const nowHHMM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const subjectName = (id) => ctx.store.state.subjects.find((s) => s.id === id)?.name;
@@ -33,9 +33,10 @@ function attendanceDial(s) {
   const line = st === 'red' ? `Attend the next ${plural(recovery(all.attended, all.held, thr), 'class')} in a row to reach ${thr}%`
     : skip ? `You can miss ${plural(skip, 'class')} and stay at ${thr}% or above` : `Right on ${thr}%. Every class counts now`;
   const label = `Overall attendance ${all.pct.toFixed(1)} percent, ${all.attended} of ${all.held} classes, target ${thr} percent`;
-  return `<section class="cluster" aria-label="Overall attendance">${dialHTML(all.pct, thr, st, label)}
-    <div class="read"><b class="num ${st}" data-num>${fmtPct(all.pct)}</b><span class="of">${all.attended} of ${all.held} classes · target ${thr}%</span></div>
-    <p class="verdict">${esc(line)}</p></section>`;
+  const sticker = st === 'red' ? `need ${recovery(all.attended, all.held, thr)} in a row` : skip ? `can miss ${skip}` : 'right on the line';
+  return `<section class="cluster ${st}" aria-label="Overall attendance"><span class="sticker">${esc(sticker)}</span>
+    <div class="lbl">Attendance battery</div><b class="num" data-num>${fmtPct(all.pct)}</b>${batteryHTML(all.pct, thr, st, label)}
+    <p class="cap">${all.attended} of ${all.held} classes · target ${thr}%</p><p class="verdict">${esc(line)}</p></section>`;
 }
 
 function examRail(ups, today, now) {
@@ -52,7 +53,7 @@ function examRail(ups, today, now) {
 
 function studySection(s, today, now) {
   const tasks = normalizePlan(s.plans?.[today] || {}).tasks;
-  let html = `<section class="hsec"><h2 class="htitle">Today's study</h2>`;
+  let html = `<section class="hsec"><h2 class="htitle">Today's quests</h2>`;
   if (tasks.length) {
     html += `<ul class="tasks">${tasks.map((t) => `<li class="task ${t.done ? 'done' : ''}">
         <button type="button" class="tick" data-act="task-toggle" data-id="${esc(t.id)}" data-fk="tk:${esc(t.id)}" aria-pressed="${t.done}" aria-label="${t.done ? 'Not done: ' : 'Done: '}${esc(t.text)}">${t.done ? icon('check', { size: 16 }) : ''}</button>

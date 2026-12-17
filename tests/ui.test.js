@@ -135,3 +135,21 @@ test('nowPlaying skips free periods, cancelled classes and other days', () => {
 
   assert.equal(nowPlaying(list, '2026-12-17', '10:30'), null);
 });
+
+import { batteryCells } from '../js/dial.js';
+
+test('batteryCells fills whole cells then part of the next one', () => {
+  const cells = batteryCells(74.3);
+
+  assert.equal(cells.length, 10);
+  assert.deepEqual(cells.slice(0, 7), [1, 1, 1, 1, 1, 1, 1]);
+  assert.ok(Math.abs(cells[7] - 0.43) < 1e-9);
+  assert.deepEqual(cells.slice(8), [0, 0]);
+});
+
+test('batteryCells handles empty, full and out-of-range values', () => {
+  assert.deepEqual(batteryCells(0), Array(10).fill(0));
+  assert.deepEqual(batteryCells(100), Array(10).fill(1));
+  assert.deepEqual(batteryCells(140), Array(10).fill(1));
+  assert.deepEqual(batteryCells(-5), Array(10).fill(0));
+});

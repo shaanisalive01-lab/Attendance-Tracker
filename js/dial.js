@@ -82,3 +82,37 @@ export function sweepDial(root, numEl, pct, onTick = null) {
   };
   requestAnimationFrame(frame);
 }
+
+// ---------- the battery meter (Gen Z look) ----------
+/** Ten cells; whole cells are full, the next one is partly full. Returns the fill (0 to 1) of each cell. */
+export function batteryCells(pct, n = 10) {
+  const p = clamp(pct, 0, 100) / (100 / n);
+  return Array.from({ length: n }, (_, i) => clamp(p - i, 0, 1));
+}
+
+export function batteryHTML(pct, target, status, label) {
+  return `<button type="button" class="battery ${status}" data-act="dial-replay" data-pct="${pct}" aria-label="${label}. Tap to replay the meter">
+    <span class="cells">${batteryCells(pct).map((c) => `<i><b style="width:${(c * 100).toFixed(1)}%"></b></i>`).join('')}<span class="flag" style="left:${target}%" aria-hidden="true">${target}</span></span></button>`;
+}
+
+/** The start-up sweep for the battery: fills to full, holds, then drains to the real number. */
+export function sweepBattery(root, numEl, pct, onTick = null) {
+  if (!root || typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const bars = [...root.querySelectorAll('.cells i b')];
+  let lastTick = 0;
+  const apply = (v) => {
+    if (onTick && Math.abs(v - lastTick) >= 10) { lastTick = Math.floor(v / 10) * 10; onTick(); }
+    batteryCells(v).forEach((c, i) => { if (bars[i]) bars[i].style.width = `${(c * 100).toFixed(1)}%`; });
+    if (numEl) numEl.textContent = `${v.toFixed(1)}%`;
+  };
+  const id = ++running;
+  const start = performance.now();
+  apply(0);
+  const frame = (now) => {
+    if (id !== running || !root.isConnected) return;
+    const t = now - start;
+    apply(sweepValue(t, pct));
+    if (t < SWEEP_MS.up + SWEEP_MS.hold + SWEEP_MS.down) requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
