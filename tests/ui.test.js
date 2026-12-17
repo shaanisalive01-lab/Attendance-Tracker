@@ -92,3 +92,46 @@ test('sweepValue only rises on the way up and only falls on the way down', () =>
 test('sweepValue never goes above 100 or below 0', () => {
   for (let t = 0; t < 4000; t += 25) { const v = sweepValue(t, 100); assert.ok(v >= 0 && v <= 100); }
 });
+
+import { nowPlaying } from '../js/model.js';
+
+const slot = (slotId, start, end, extra = {}) => ({ slotId, date: '2026-12-17', start, end, status: null, subjectId: 's', ...extra });
+
+test('nowPlaying prefers the class in progress', () => {
+  const list = [slot('a', '09:00', '09:55'), slot('b', '09:55', '10:50'), slot('c', '11:00', '11:55')];
+
+  const np = nowPlaying(list, '2026-12-17', '10:10');
+
+  assert.equal(np.kind, 'now');
+  assert.equal(np.inst.slotId, 'b');
+});
+
+test('nowPlaying offers to mark a class that just ended and is unmarked', () => {
+  const list = [slot('a', '09:00', '09:55'), slot('c', '13:00', '13:55')];
+
+  const np = nowPlaying(list, '2026-12-17', '10:20');
+
+  assert.equal(np.kind, 'ended');
+  assert.equal(np.inst.slotId, 'a');
+});
+
+test('nowPlaying ignores an ended class that is already marked or too long ago', () => {
+  const marked = [slot('a', '09:00', '09:55', { status: 'A' })];
+  const old = [slot('a', '09:00', '09:55')];
+
+  assert.equal(nowPlaying(marked, '2026-12-17', '10:20'), null);
+  assert.equal(nowPlaying(old, '2026-12-17', '14:00'), null);
+});
+
+test('nowPlaying shows the next class only when it starts within 90 minutes', () => {
+  const list = [slot('c', '12:00', '12:55')];
+
+  assert.equal(nowPlaying(list, '2026-12-17', '11:00').kind, 'next');
+  assert.equal(nowPlaying(list, '2026-12-17', '09:00'), null);
+});
+
+test('nowPlaying skips free periods, cancelled classes and other days', () => {
+  const list = [slot('f', '10:00', '11:00', { free: true }), slot('x', '10:00', '11:00', { status: 'C' }), slot('y', '10:00', '11:00', { date: '2026-12-18' })];
+
+  assert.equal(nowPlaying(list, '2026-12-17', '10:30'), null);
+});

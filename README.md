@@ -147,3 +147,10 @@ You asked for one agent per role. I did the roles in sequence myself (architectu
 - Three tabs: **Home** (an overall-attendance dial that revs to full and settles on your number each time you open the app, with your target marked; then the exam countdown and study ideas), **Today** (the day's classes with what is on now, and marking), **Subjects** (lowest percentage first, tap one for details).
 - The page scrolls like a normal web page with a pinned header and tab bar, so pinch-zoom and the on-screen keyboard cannot push the interface out of view.
 - **Menu > Settings > Start a new semester** downloads a backup of the finished semester, then clears the timetable, subjects, marks and exams. Your target percentage, eligibility number and name stay. Undo is available straight afterwards.
+
+## Getting changes from the laptop to the phone
+
+- **Code and design changes** reach the phone on their own. Push to `main`, wait a minute for GitHub Pages, then close and reopen the app. Nothing needs importing.
+- **Your data** (marks, timetable, subjects) lives only on the phone. That is why a laptop-made change to it used to need a backup file.
+- **Exam dates** no longer need a file. Put an exam list (same format as Menu > Exams > Import) at `data/exams.json`, add a `"version"` number to it, and push. Each phone imports it once the next time the app opens. Bump `version` to send an update. Exam dates are public information, but the repo is public, so leave personal details out of that file.
+- **Haptics**: Android vibrates. On iPhone (iOS 17.4 and later) a small tap is played through a hidden switch control when you press a button. Tap the gauge to replay its sweep with taps.

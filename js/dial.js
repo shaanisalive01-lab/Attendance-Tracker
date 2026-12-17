@@ -1,7 +1,7 @@
 // The attendance gauge: a half-circle dial with a needle and a mark at your target.
 // On app open the needle revs to full and settles on the real number, like a scooter dashboard starting up.
 
-export const SWEEP_MS = { up: 800, hold: 140, down: 1000 };
+export const SWEEP_MS = { up: 1400, hold: 240, down: 1800 };
 
 const CX = 160, CY = 168, R = 128;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -39,7 +39,7 @@ function ticks() {
 /** The big dial. `data-pct` and the starting markup are the final state, so a re-render never replays the sweep. */
 export function dialHTML(pct, target, status, label) {
   const [mx1, my1] = pt(target, R - 14), [mx2, my2] = pt(target, R + 12);
-  return `<div class="dial ${status}" data-pct="${pct}" role="img" aria-label="${label}">
+  return `<button type="button" class="dial ${status}" data-act="dial-replay" data-pct="${pct}" aria-label="${label}. Tap to replay the gauge">
     <svg viewBox="0 0 320 188" aria-hidden="true">
       <path class="track" d="${ARC}" pathLength="100"/>
       <path class="val" d="${ARC}" pathLength="100" stroke-dasharray="${clamp(pct, 0, 100).toFixed(2)} 100"/>
@@ -47,7 +47,7 @@ export function dialHTML(pct, target, status, label) {
       <line class="target" x1="${f(mx1)}" y1="${f(my1)}" x2="${f(mx2)}" y2="${f(my2)}"/>
       <g class="needle" transform="rotate(${needleAngle(pct).toFixed(2)} ${CX} ${CY})"><line x1="${CX}" y1="${CY}" x2="${CX}" y2="${CY - R + 22}"/></g>
       <circle class="hub" cx="${CX}" cy="${CY}" r="9"/><circle class="hub-in" cx="${CX}" cy="${CY}" r="3.5"/>
-    </svg></div>`;
+    </svg></button>`;
 }
 
 /** A small static dial for list rows. */
@@ -61,10 +61,12 @@ export function miniDialHTML(pct, target, status) {
 
 let running = 0;
 /** Play the start-up sweep on a dial that is on screen. Resolves when done; stops quietly if the dial is re-rendered away. */
-export function sweepDial(root, numEl, pct) {
+export function sweepDial(root, numEl, pct, onTick = null) {
   if (!root || typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const needle = root.querySelector('.needle'), val = root.querySelector('.val');
+  let lastTick = 0;
   const apply = (v) => {
+    if (onTick && Math.abs(v - lastTick) >= 10) { lastTick = Math.floor(v / 10) * 10; onTick(); }
     needle.setAttribute('transform', `rotate(${needleAngle(v).toFixed(2)} ${CX} ${CY})`);
     val.setAttribute('stroke-dasharray', `${clamp(v, 0, 100).toFixed(2)} 100`);
     if (numEl) numEl.textContent = `${v.toFixed(1)}%`;

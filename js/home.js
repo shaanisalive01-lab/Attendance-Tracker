@@ -38,18 +38,16 @@ function attendanceDial(s) {
     <p class="verdict">${esc(line)}</p></section>`;
 }
 
-function examCard(ups, today, now) {
+function examRail(ups, today, now) {
   if (!ups.length) {
     return `<section class="empty-note"><p>No exams added yet</p><button type="button" class="primary" data-act="open-exams">Add exams</button></section>`;
   }
-  const next = ups[0];
-  const series = next.series ? ups.filter((e) => e.series === next.series) : [next];
-  const cd = countdown(next, today, now);
-  const days = new Set(series.map((e) => e.date)).size;
-  return `<section class="exam" aria-label="Next exam"><div class="cd"><b>${esc(cd.big)}</b><span>${esc(cd.unit)}</span></div>
-    <div class="grow"><div class="subj">${esc(examName(next))}</div>
-    <div class="meta"><span>${esc(next.series || KIND[next.kind] || 'Exam')}</span><span>${esc(formatDay(next.date))}${next.start ? `, ${fmtTime(next.start)}` : ''}</span></div>
-    ${series.length > 1 ? `<div class="meta"><span>${series.length} papers over ${days} days</span></div>` : ''}</div></section>`;
+  return `<section class="hsec" aria-label="Exams"><button type="button" class="sechead" data-act="open-exams">Exams<span aria-hidden="true">${icon('chevron-right', { size: 20 })}</span></button>
+    <ul class="rail">${ups.slice(0, 8).map((e, k) => {
+    const cd = countdown(e, today, now);
+    return `<li class="xt ${k === 0 ? 'first' : ''}"><div class="cd ${cd.big.length > 3 ? 'long' : ''}"><b>${esc(cd.big)}</b><span>${esc(cd.unit)}</span></div>
+      <span class="subj">${esc(examName(e))}</span><span class="meta">${esc(e.series || KIND[e.kind] || 'Exam')}</span><span class="meta">${esc(formatDay(e.date))}${e.start ? `, ${fmtTime(e.start)}` : ''}</span></li>`;
+  }).join('')}</ul></section>`;
 }
 
 function studySection(s, today, now) {
@@ -87,15 +85,8 @@ function fixSection(s, today) {
   }).join('')}</ul></section>`;
 }
 
-function comingUp(ups, today) {
-  if (ups.length < 2) return '';
-  return `<section class="hsec"><div class="hrow"><h2 class="htitle">Coming up</h2><button type="button" class="textbtn" data-act="open-exams">All exams</button></div>
-    <ul class="hlist">${ups.slice(1, 5).map((e) => { const d = daysUntil(e.date, today); return `<li><div class="dleft"><b>${d}</b><small>${d === 1 ? 'day' : 'days'}</small></div>
-      <div class="grow"><div class="subj">${esc(examName(e))}</div><div class="meta">${esc(e.series || '')} · ${esc(formatDay(e.date))}${e.start ? ` · ${fmtTime(e.start)}` : ''}</div></div></li>`; }).join('')}</ul></section>`;
-}
-
 export function renderHome() {
   const s = ctx.store.state, today = todayISO(), now = nowHHMM();
   const ups = upcomingExams(s, today, now);
-  return attendanceDial(s) + examCard(ups, today, now) + studySection(s, today, now) + fixSection(s, today) + comingUp(ups, today);
+  return attendanceDial(s) + examRail(ups, today, now) + studySection(s, today, now) + fixSection(s, today);
 }

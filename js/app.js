@@ -3,14 +3,16 @@ import { ctx, esc, fmtPct, STATUS_TEXT } from './ctx.js';
 import { createStore } from './store.js';
 import { addDays, formatLong, formatDay, fmtTime, todayISO, isISODate, weekday } from './dates.js';
 import { icon } from './icons.js';
-import { normalizePlan, MAX_TASKS, newId, computeStats, instancesBetween, upcomingCounts, logKey, trendSeries, crossingForecast, canRelocate, timeState, minutesBetween, inWords, hideReplaced, undoChange, unmarkedOver } from './model.js';
+import { normalizePlan, MAX_TASKS, newId, computeStats, instancesBetween, upcomingCounts, logKey, trendSeries, crossingForecast, canRelocate, nowPlaying, timeState, minutesBetween, inWords, hideReplaced, undoChange, unmarkedOver } from './model.js';
 import { percent, skipAllowance, recovery, statusOf, meets } from './calc.js';
 import { initSheets, openMenu, openBunk, openSkip, openTimetable, openSettings, openBackup } from './sheets.js';
 import { openExtra } from './extras.js';
 import { openSwap } from './swap.js';
 import { renderHome, examName } from './home.js';
-import { miniDialHTML, sweepDial } from './dial.js';
-import { openExams } from './exams.js';
+import { dialHTML, miniDialHTML, sweepDial } from './dial.js';
+import { openExams, importExamList } from './exams.js';
+import { haptic } from './haptics.js';
+import { showSheet } from './sheet-core.js';
 import { openPlanner } from './planner.js';
 import { createVault } from './vault.js';
 import { initLock, lockNow } from './lock.js';
@@ -76,9 +78,9 @@ function originChip(i) {
   if (o.kind === 'replace') return `<span class="chip moved">Instead of ${esc(subjectName(o.withSid))}</span>`;
   return `<span class="chip moved">Moved from ${was}</span>`;
 }
-const timeCol = (i) => `<div class="at">${fmtTime(i.start)}<small>${fmtTime(i.end)}</small></div>`;
-const freeRow = (i, tag, cls = '') => `<${tag} class="row free ${cls}">${timeCol(i)}<div class="head"><span>Free · ${esc(i.label)}</span>
-  <button type="button" class="textbtn" data-act="fill-free" data-date="${i.date}" data-start="${i.start}" data-end="${i.end}" aria-label="Add a class in the free period ${fmtTime(i.start)} to ${fmtTime(i.end)}">${icon('plus', { size: 16 })}Add class</button></div></${tag}>`;
+const artTile = (i, cls = '') => { const [t, ap] = fmtTime(i.start).split(' '); return `<div class="art ${cls}"><b>${t}</b><small>${ap || ''}</small></div>`; };
+const freeRow = (i) => `<div class="row song free">${artTile(i, 'ghost')}<div class="grow head"><span>Free · ${esc(i.label)}</span>
+  <button type="button" class="textbtn" data-act="fill-free" data-date="${i.date}" data-start="${i.start}" data-end="${i.end}" aria-label="Add a class in the free period ${fmtTime(i.start)} to ${fmtTime(i.end)}">${icon('plus', { size: 16 })}Add class</button></div></div>`;
 const swapBtn = (i) => (canRelocate(i) ? `<button type="button" class="textbtn" data-act="swap" data-date="${i.date}" data-slot="${esc(i.slotId)}" aria-label="Swap or move ${esc(subjectName(i.subjectId))} at ${fmtTime(i.start)}">Swap or move</button>` : '');
 const undoChangeBtn = (i) => `<button type="button" class="textbtn" data-act="undo-change" data-id="${esc(i.slotId)}" aria-label="Undo this change to ${esc(subjectName(i.subjectId))}">Undo change</button>`;
 
@@ -116,7 +118,7 @@ const isLiveClass = (i) => !i.free && i.status !== 'C' && i.status !== 'H';
 
 function classRow(i, ctxInfo) {
   const { stats, thr, now, today, isNext } = ctxInfo;
-  if (i.free) return freeRow(i, 'div');
+  if (i.free) return freeRow(i);
   const st = stats[i.subjectId];
   const name = subjectName(i.subjectId);
   const when = `${fmtTime(i.start)} – ${fmtTime(i.end)}`;
@@ -127,7 +129,7 @@ function classRow(i, ctxInfo) {
   const kind = i.type === 'lab' ? '<span>Lab</span>' : i.type === 'tutorial' ? '<span>Tutorial</span>' : '';
   const room = i.room ? `<span>${icon('pin', { size: 14 })}${esc(i.room)}</span>` : '';
   const head = (right) => `<div class="head"><div class="grow"><div class="subj">${esc(name)}</div><div class="meta"><span>${when}</span>${kind}${room}${tag}${i.extra ? originChip(i) : ''}</div></div>${right}</div>`;
-  const row = (cls, inner, aria) => `<div class="row stack s-${i.status ?? 'N'} ${cls} ${state === 'now' && live ? 'now' : ''}" role="group" aria-label="${esc(name)}, ${aria}">${inner}</div>`;
+  const row = (cls, inner, aria) => `<div class="row song s-${i.status ?? 'N'} ${cls} ${state === 'now' && live ? 'now' : ''}" role="group" aria-label="${esc(name)}, ${aria}">${artTile(i)}<div class="grow">${inner}</div></div>`;
   if (i.status === 'R') {
     const asOf = store.state.opening[i.subjectId]?.asOf;
     return row('', `${head(statusChip('R'))}<div class="meta">In your totals up to ${esc(formatDay(asOf))}. Edit them in Previous attendance</div>`, `${fmtTime(i.start)}, already marked`);
@@ -158,7 +160,7 @@ function renderToday() {
     const rows = list.map((i, k) => classRow(i, { ...info, isNext: k === nextIdx })).join('');
     const canPlan = d >= today && list.some((i) => isLiveClass(i) && i.status === null && timeState(i.date, i.start, i.end, today, now) !== 'over');
     body = holidayCard(d) + allBtn
-      + (list.length ? `<div class="list tl">${rows}</div>` : (isHoliday ? '' : emptyCard('inbox', 'No classes this day', d < store.state.settings.semStart || d > store.state.settings.semEnd ? 'This date is outside your semester.' : 'Nothing is scheduled in your timetable. Use the week strip to find a day with classes.')))
+      + (list.length ? `<div class="list songs">${rows}</div>` : (isHoliday ? '' : emptyCard('inbox', 'No classes this day', d < store.state.settings.semStart || d > store.state.settings.semEnd ? 'This date is outside your semester.' : 'Nothing is scheduled in your timetable. Use the week strip to find a day with classes.')))
       + `<div class="actions"><button type="button" data-act="add-extra" data-date="${d}">${icon('plus', { size: 18 })}Add a class</button>${isHoliday ? '' : `<button type="button" data-act="holiday" data-date="${d}">Mark as holiday</button>`}${canPlan ? `<button type="button" data-act="plan-day" data-date="${d}">Plan this day off</button>` : ''}</div>`;
   }
   panels[1].innerHTML = dayNav('Today') + examBanner(d) + body;
@@ -182,16 +184,22 @@ function forecastText(f, thr) {
   if (f.kind === 'recover') return `Attend every class from now and you're back at ${thr}% on ${formatDay(f.date)} (after ${plural(f.count)}).`;
   return `Even attending every remaining class won't get you back to ${thr}% by the end of the semester.`;
 }
-function subjectDetail(sub, x, upcoming, thr, today) {
-  const s = store.state, elig = s.settings.eligibleAt;
-  const fc = forecastText(crossingForecast(s, sub.id, today, thr), thr);
+function openSubjectSheet(sid) {
+  const s = store.state, sub = s.subjects.find((x) => x.id === sid);
+  if (!sub) return;
+  const x = computeStats(s)[sid], today = todayISO(), thr = s.settings.threshold, elig = s.settings.eligibleAt;
+  const p = percent(x.attended, x.held), st = statusOf(x.attended, x.held, thr);
+  const fc = forecastText(crossingForecast(s, sid, today, thr), thr);
   const eligible = elig && x.held ? `<p class="chip ${meets(x.attended, x.held, elig) ? 'green' : 'red'}">${meets(x.attended, x.held, elig) ? 'Eligible' : 'Not eligible'} at ${elig}%</p>` : '';
-  return `<div class="sub-detail">
-    <dl class="kv"><dt>Attended</dt><dd>${x.attended} of ${x.held}</dd><dt>Still to come</dt><dd>${upcoming}</dd>
+  showSheet({
+    title: sub.name, back: null,
+    html: `<section class="cluster">${dialHTML(p ?? 0, thr, st, `${sub.name}: ${fmtPct(p)}`)}<div class="read"><b class="num ${st}" data-num>${fmtPct(p)}</b><span class="of">${x.attended} of ${x.held} classes · target ${thr}%</span></div></section>
+    <dl class="kv" style="margin-top:20px"><dt>Still to come</dt><dd>${upcomingCounts(s, today)[sid]}</dd>
       <dt>From previous attendance</dt><dd>${x.opening.attended}/${x.opening.held}</dd><dt>Marked in the app</dt><dd>${x.logged.attended}/${x.logged.held}</dd></dl>
-    ${sparkline(trendSeries(s, sub.id), thr)}
-    ${fc ? `<p>${esc(fc)}</p>` : ''}${eligible}
-    <div class="actions"><button type="button" data-act="bunk" data-sid="${sub.id}">Bunk calculator</button></div></div>`;
+    ${sparkline(trendSeries(s, sid), thr)}${fc ? `<p class="small">${esc(fc)}</p>` : ''}${eligible}
+    <div class="actions"><button type="button" class="primary" data-sact="bunk">Bunk calculator</button></div>`,
+    acts: { bunk: () => openBunk(sid) },
+  });
 }
 function renderStats() {
   const s = store.state;
@@ -207,20 +215,33 @@ function renderStats() {
   }
   // lowest first, so what needs attention is at the top; subjects with nothing counted go last
   const rank = (sub) => percent(stats[sub.id].attended, stats[sub.id].held) ?? Infinity;
-  panels[2].innerHTML = head + '<ul class="list">' + [...s.subjects].sort((a, b) => rank(a) - rank(b)).map((sub) => {
+  panels[2].innerHTML = head + '<ul class="tiles">' + [...s.subjects].sort((a, b) => rank(a) - rank(b)).map((sub) => {
     const x = stats[sub.id];
     const p = percent(x.attended, x.held);
     const st = statusOf(x.attended, x.held, thr);
     const skip = skipAllowance(x.attended, x.held, thr), rec = recovery(x.attended, x.held, thr);
     const unreachable = st === 'red' && crossingForecast(s, sub.id, today, thr)?.kind === 'unreachable';
-    const hint = x.held === 0 ? 'No classes counted yet' : unreachable ? `Can't reach ${thr}% this semester` : st === 'red' ? `Attend the next ${rec} in a row` : skip ? `Can miss ${skip}` : "Can't miss the next one";
-    const open = ctx.ui.openSubject === sub.id;
-    return `<li class="sub-item"><button type="button" class="sub-row" data-act="sub-open" data-sid="${sub.id}" data-fk="sub:${sub.id}" aria-expanded="${open}">
-        ${miniDialHTML(p, thr, st)}
-        <span class="grow"><span class="head"><span class="subj">${esc(sub.name)}</span><span class="pc ${st}">${fmtPct(p)}</span></span>
-        <span class="meta">${hint}<span class="sr-only">, ${STATUS_TEXT[st]}</span></span></span></button>
-      ${open ? subjectDetail(sub, x, up[sub.id], thr, today) : ''}</li>`;
+    const hint = x.held === 0 ? 'Nothing counted yet' : unreachable ? `Can't reach ${thr}% this semester` : st === 'red' ? `Attend the next ${rec} in a row` : skip ? `Can miss ${skip}` : "Can't miss the next one";
+    return `<li><button type="button" class="tile ${st}" data-act="sub-open" data-sid="${sub.id}" data-fk="sub:${sub.id}" aria-label="${esc(sub.name)}, ${fmtPct(p)}, ${hint}">
+        ${miniDialHTML(p, thr, st)}<span class="pc ${st}">${fmtPct(p)}</span><span class="subj">${esc(sub.name)}</span><span class="meta">${hint}</span></button></li>`;
   }).join('') + '</ul>';
+}
+
+// ---------- mini player: the class that is on now, just ended, or starts soon ----------
+const MINI_LABEL = { now: 'Now', ended: 'Just ended', next: 'Up next' };
+function renderMini() {
+  const el = $('#mini'), t = todayISO(), now = nowHHMM();
+  const list = store.state.template.length ? hideReplaced(instancesBetween(store.state, t, t, { free: true }), store.state) : [];
+  const np = nowPlaying(list, t, now);
+  document.body.classList.toggle('has-mini', !!np);
+  el.hidden = !np;
+  if (!np) { el.innerHTML = ''; return; }
+  const i = np.inst, name = subjectName(i.subjectId);
+  const when = np.kind === 'now' ? `ends ${inWords(minutesBetween(now, i.end))}` : np.kind === 'next' ? inWords(minutesBetween(now, i.start)) : `at ${fmtTime(i.end)}`;
+  const mark = (st, ic, label) => `<button type="button" class="mini-act" data-act="mini-mark" data-date="${i.date}" data-slot="${esc(i.slotId)}" data-sid="${i.subjectId}" data-st="${st}" aria-label="${label}: ${esc(name)}">${icon(ic, { size: 20 })}</button>`;
+  el.innerHTML = `<button type="button" class="mini-go" data-act="goto-today" aria-label="${MINI_LABEL[np.kind]}: ${esc(name)}, ${when}. Open Today">${artTile(i, np.kind === 'now' ? 'live' : '')}
+    <span class="grow"><span class="subj">${esc(name)}</span><span class="meta">${MINI_LABEL[np.kind]}, ${when}</span></span></button>
+    ${np.kind !== 'next' && i.status === null ? mark('A', 'check', 'Mark attended') + mark('M', 'x', 'Mark missed') : ''}`;
 }
 
 const TITLES = ['Home', 'Today', 'Subjects'];
@@ -237,12 +258,13 @@ function liveSubtitle() {
 }
 function paintChrome() {
   $('#topTitle').textContent = TITLES[current];
+  $('#barTitle').textContent = TITLES[current];
   $('#topSub').textContent = current === 2 ? `${store.state.subjects.length} subject${store.state.subjects.length === 1 ? '' : 's'}` : current === 0 ? formatLong(todayISO()) : liveSubtitle();
 }
 function render() {
   const active = document.activeElement?.dataset?.fk;
   panels[0].innerHTML = renderHome(); renderToday(); renderStats();
-  paintChrome();
+  paintChrome(); renderMini();
   $('#undoBtn').disabled = !store.canUndo();
   $('#undoBtn').setAttribute('aria-label', store.canUndo() ? `Undo: ${store.undoLabel()}` : 'Undo last change');
   if (active) document.querySelector(`[data-fk="${CSS.escape(active)}"]`)?.focus({ preventScroll: true });
@@ -273,7 +295,7 @@ function setCurrent(i) {
 }
 function goTo(i) { setCurrent(i); window.scrollTo(0, 0); }
 tabs.forEach((t, i) => {
-  t.addEventListener('click', () => goTo(i));
+  t.addEventListener('click', () => { haptic('tap'); goTo(i); });
   t.addEventListener('keydown', (e) => {
     const n = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : null;
     if (n !== null && tabs[n]) { e.preventDefault(); goTo(n); tabs[n].focus(); }
@@ -299,7 +321,13 @@ const actions = {
       else d.logs[logKey(date, slot)] = { sid: inst.subjectId, st };
     });
   },
-  'sub-open': (el) => { ctx.ui.openSubject = ctx.ui.openSubject === el.dataset.sid ? null : el.dataset.sid; render(); },
+  'sub-open': (el) => openSubjectSheet(el.dataset.sid),
+  'goto-today': () => { ctx.ui.date = todayISO(); render(); goTo(1); },
+  'mini-mark': (el) => {
+    const { date, slot, sid, st } = el.dataset;
+    store.commit(`${subjectName(sid)} marked ${st === 'A' ? 'attended' : 'missed'}`, (d) => { d.logs[logKey(date, slot)] = { sid, st }; });
+  },
+  'dial-replay': (el) => sweepDial(el, el.parentElement.querySelector('[data-num]'), Number(el.dataset.pct), () => haptic('tap')),
   'all-present': () => {
     const pending = unmarkedOver(dayInstances(), todayISO(), nowHHMM());
     if (!pending.length) return;
@@ -339,8 +367,9 @@ const actions = {
 };
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]');
-  if (el && actions[el.dataset.act]) actions[el.dataset.act](el);
+  if (el && actions[el.dataset.act]) { haptic(el.dataset.act === 'all-present' ? 'success' : 'tap'); actions[el.dataset.act](el); }
 });
+addEventListener('scroll', () => document.querySelector('.bar').classList.toggle('scrolled', scrollY > 44), { passive: true });
 document.addEventListener('change', (e) => {
   if (e.target.dataset.chg === 'day-pick' && isISODate(e.target.value)) setDate(e.target.value);
 });
@@ -365,7 +394,7 @@ document.addEventListener('touchend', (e) => {
 let tx = null, ty = null;
 document.addEventListener('touchstart', (e) => {
   const blocked = e.touches.length > 1 || document.querySelector('dialog[open]') || document.body.classList.contains('locked')
-    || e.target.closest('[data-swipe="day"], input, textarea, select, table, button');
+    || e.target.closest('[data-swipe="day"], .rail, input, textarea, select, table, button');
   if (blocked) { tx = null; return; }
   tx = e.touches[0].clientX; ty = e.touches[0].clientY;
 }, { passive: true });
@@ -397,6 +426,22 @@ function bootDial() {
 let hiddenAt = 0;
 const RESUME_SWEEP_MS = 5 * 60 * 1000;
 
+// ---------- exam feed ----------
+// Put an exam list at data/exams.json on the site and every phone picks it up the next time the app opens.
+// Each new version is imported once, so deleting or editing an exam on the phone sticks.
+async function syncExamFeed() {
+  if (document.body.classList.contains('locked')) return;
+  try {
+    const r = await fetch('data/exams.json', { cache: 'no-cache' });
+    if (!r.ok) return;
+    const text = await r.text();
+    const version = String(JSON.parse(text).version ?? text.length);
+    if (localStorage.getItem('attendance-tracker/feed-exams') === version) return;
+    importExamList(text);
+    localStorage.setItem('attendance-tracker/feed-exams', version);
+  } catch { /* offline or no feed: nothing to do */ }
+}
+
 // ---------- start ----------
 localStorage.removeItem('attendance-tracker/focus'); // the focus timer was removed
 
@@ -422,7 +467,7 @@ function wipeEverything() {
   for (const k of Object.keys(localStorage)) if (k.startsWith('attendance-tracker/')) localStorage.removeItem(k);
   location.reload();
 }
-initLock(ctx.vault, { wipeAll: wipeEverything, unlocked: () => { render(); if (current === 0) requestAnimationFrame(bootDial); }, changed: () => {} });
+initLock(ctx.vault, { wipeAll: wipeEverything, unlocked: () => { render(); syncExamFeed(); if (current === 0) requestAnimationFrame(bootDial); }, changed: () => {} });
 $('#undoBtn').innerHTML = icon('undo', { size: 22 });
 $('#menuBtn').innerHTML = icon('menu', { size: 22 });
 document.querySelectorAll('[data-ic]').forEach((el) => { el.innerHTML = icon(el.dataset.ic, { size: 22 }); });
@@ -433,4 +478,5 @@ if (isISODate(params.get('date'))) ctx.ui.date = params.get('date');
 render();
 setCurrent(VIEWS[view] ?? 0);
 if (current === 0) requestAnimationFrame(bootDial);
+syncExamFeed();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});

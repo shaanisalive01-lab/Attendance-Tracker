@@ -398,6 +398,18 @@ export function newSemesterState(state) {
 /** Classes that have finished but have no mark yet. */
 export const unmarkedOver = (list, today, nowHHMM) => list.filter((i) => !i.free && i.status === null && timeState(i.date, i.start, i.end, today, nowHHMM) === 'over');
 
+/** What the mini player shows: the class in progress, else one that just ended and is unmarked (within 90 min), else the next one starting within 90 min. */
+export function nowPlaying(list, today, nowHHMM) {
+  const live = list.filter((i) => !i.free && i.date === today && i.status !== 'C' && i.status !== 'H' && i.status !== 'R');
+  const state = (i) => timeState(i.date, i.start, i.end, today, nowHHMM);
+  const cur = live.find((i) => state(i) === 'now');
+  if (cur) return { kind: 'now', inst: cur };
+  const ended = live.filter((i) => i.status === null && state(i) === 'over' && minutesBetween(i.end, nowHHMM) <= 90).pop();
+  if (ended) return { kind: 'ended', inst: ended };
+  const next = live.find((i) => state(i) === 'later' && minutesBetween(nowHHMM, i.start) <= 90);
+  return next ? { kind: 'next', inst: next } : null;
+}
+
 /** Minutes from a to b (both HH:MM, same day). */
 export const minutesBetween = (a, b) => (Number(b.slice(0, 2)) * 60 + Number(b.slice(3, 5))) - (Number(a.slice(0, 2)) * 60 + Number(a.slice(3, 5)));
 

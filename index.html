@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>Attendance Tracker</title>
 <meta name="description" content="Personal attendance tracker. Data stays on this device.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net; worker-src 'self' blob: https://cdn.jsdelivr.net; connect-src 'self' blob: data: https://cdn.jsdelivr.net https://tessdata.projectnaptha.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
@@ -21,13 +21,14 @@
 </head>
 <body>
 <a class="skip" href="#pager">Skip to content</a>
-<header class="top">
-  <div><div class="sub" id="topSub"></div><h1 id="topTitle">Schedule</h1></div>
+<header class="bar">
+  <span id="barTitle" class="bar-title" aria-hidden="true"></span>
   <div class="top-actions">
     <button id="undoBtn" class="icon-btn" type="button" aria-label="Undo last change" disabled></button>
     <button id="menuBtn" class="icon-btn" type="button" aria-label="Menu: timetable, previous attendance, settings, backup"></button>
   </div>
 </header>
+<div class="large"><div class="sub" id="topSub"></div><h1 id="topTitle">Home</h1></div>
 
 <div id="notice" class="notice" role="status" hidden></div>
 
@@ -36,6 +37,8 @@
   <section id="panel-today" class="panel" aria-labelledby="tab-today" data-panel="1" hidden></section>
   <section id="panel-stats" class="panel" aria-labelledby="tab-stats" data-panel="2" hidden></section>
 </main>
+
+<div id="mini" class="mini-bar" hidden></div>
 
 <nav class="tabs" role="tablist" aria-label="Panels">
   <button role="tab" id="tab-home" class="tab" data-tab="0" aria-controls="panel-home" aria-selected="true"><span class="pill" data-ic="home"></span>Home</button>
