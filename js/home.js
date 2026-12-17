@@ -4,7 +4,7 @@
 import { ctx, esc, fmtPct } from './ctx.js';
 import { icon } from './icons.js';
 import { fmtTime, formatDay, todayISO } from './dates.js';
-import { upcomingExams, daysUntil, computeStats, crossingForecast, minutesBetween, normalizePlan, studySuggestions, MAX_TASKS } from './model.js';
+import { upcomingExams, daysUntil, computeStats, overallStats, crossingForecast, minutesBetween, normalizePlan, studySuggestions, MAX_TASKS } from './model.js';
 import { percent, statusOf } from './calc.js';
 
 const nowHHMM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
@@ -20,6 +20,22 @@ function countdown(e, today, now) {
   if (days === 0 && mins <= 0) return { big: 'Now', unit: '' };
   const h = Math.floor(mins / 60), m = mins % 60;
   return { big: h ? `${h}h ${m}m` : `${m}m`, unit: 'to go' };
+}
+
+/** Overall attendance as a half-circle: the arc fills to your percentage, a tick marks your target. */
+function attendanceDial(s) {
+  const all = overallStats(computeStats(s));
+  if (all.pct === null) return '';
+  const thr = s.settings.threshold, st = statusOf(all.attended, all.held, thr);
+  const R = 80, C = 100, a = Math.PI * (thr / 100);
+  const at = (r) => `${(C - r * Math.cos(a)).toFixed(1)}" y1="${(C - r * Math.sin(a)).toFixed(1)}`;
+  const arc = `M${C - R} ${C} A${R} ${R} 0 0 1 ${C + R} ${C}`;
+  return `<section class="hsec" aria-label="Overall attendance: ${all.pct.toFixed(1)} percent, ${all.attended} of ${all.held} classes, target ${thr} percent">
+    <div class="dial ${st}"><svg viewBox="0 0 200 108" aria-hidden="true"><path class="track" d="${arc}" fill="none" stroke-width="12" stroke-linecap="round" pathLength="100"/>
+      <path class="val" d="${arc}" fill="none" stroke-width="12" stroke-linecap="round" pathLength="100" stroke-dasharray="${Math.min(100, all.pct).toFixed(2)} 100"/>
+      <line class="mark" x1="${at(70)}" x2="${(C - 94 * Math.cos(a)).toFixed(1)}" y2="${(C - 94 * Math.sin(a)).toFixed(1)}" stroke-width="2"/></svg>
+      <div class="read"><b>${fmtPct(all.pct)}</b></div></div>
+    <p class="dial-cap">Overall, ${all.attended} of ${all.held} classes. Target ${thr}%</p></section>`;
 }
 
 export function renderHome() {
@@ -42,6 +58,8 @@ export function renderHome() {
       ${series.length > 1 ? `<div class="when">${series.length} papers over ${seriesDays} days</div>` : ''}
     </section>`;
   }
+
+  html += attendanceDial(s);
 
   // Today's study: ideas first, your own list if you want one. Ticking is optional and counts nothing.
   const tasks = normalizePlan(s.plans?.[today] || {}).tasks;

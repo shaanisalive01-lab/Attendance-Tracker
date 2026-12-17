@@ -56,7 +56,7 @@ function draw(back) {
         <li><i class="sw exam"></i> Exam day</li><li><i class="sw todo"></i> Not marked</li><li><i class="sw recorded"></i>${icon('check', { size: 12 })} Already marked</li><li><i class="sw holiday"></i> Holiday or no class</li></ul>`,
     acts: {
       prev: () => { ym = shift(ym, -1); draw(back); }, next: () => { ym = shift(ym, 1); draw(back); },
-      open: (el) => { ctx.ui.date = el.dataset.date; ctx.render(); ctx.closeSheet(); ctx.goTo(2); },
+      open: (el) => { ctx.ui.date = el.dataset.date; ctx.render(); ctx.closeSheet(); ctx.goTo(1); },
     },
   });
 }

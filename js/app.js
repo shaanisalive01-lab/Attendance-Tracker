@@ -16,11 +16,11 @@ import { initLock, lockNow } from './lock.js';
 import { initProfileSheet } from './profile-sheet.js';
 
 const $ = (s) => document.querySelector(s);
-const panels = [$('#panel-home'), $('#panel-today'), $('#panel-attendance'), $('#panel-stats')];
+const panels = [$('#panel-home'), $('#panel-today'), $('#panel-stats')];
 const tabs = [...document.querySelectorAll('.tab')];
-const pager = $('#pager');
 let current = 0;
-const VIEWS = { home: 0, exams: 0, today: 1, schedule: 1, attendance: 2, stats: 3, subjects: 3 };
+// Deep links use ?open=today (Home Screen widget, Shortcuts). Plain launches, and old ?view= links, open on Home.
+const VIEWS = { home: 0, exams: 0, today: 1, schedule: 1, attendance: 1, stats: 2, subjects: 2 };
 
 ctx.store = createStore();
 const store = ctx.store;
@@ -82,17 +82,6 @@ const swapBtn = (i) => (canRelocate(i) ? `<button type="button" class="textbtn" 
 const undoChangeBtn = (i) => `<button type="button" class="textbtn" data-act="undo-change" data-id="${esc(i.slotId)}" aria-label="Undo this change to ${esc(subjectName(i.subjectId))}">Undo change</button>`;
 
 // ---------- banners ----------
-function unmarkedEnded() {
-  const now = new Date();
-  const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-  return instancesBetween(store.state, todayISO(), todayISO()).filter((i) => i.status === null && i.end <= hhmm).length;
-}
-function remindBanner() {
-  if (ctx.ui.date !== todayISO()) return '';
-  const n = unmarkedEnded();
-  return n ? `<div class="card banner"><div class="row-top"><strong>${n} class${n === 1 ? '' : 'es'} not marked yet</strong>
-    <button type="button" class="primary" data-act="goto-attendance">Mark now</button></div></div>` : '';
-}
 const DAYS_BETWEEN = (a, b) => Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 86400000);
 function backupBanner() {
   const s = store.state, t = todayISO();
@@ -120,95 +109,58 @@ function examBanner(date) {
   return `<div class="card exam-day"><div class="eyebrow">${icon('zap', { size: 14 })} Exam day</div>${list.map((e) => `<div class="row-top"><strong>${esc(examName(e))}</strong><span class="meta">${e.start ? `${fmtTime(e.start)}${e.end ? ` – ${fmtTime(e.end)}` : ''}` : ''}</span></div>`).join('')}</div>`;
 }
 
-// ---------- Schedule panel ----------
+// ---------- Today panel: the day's classes, what is on now, and marking, in one list ----------
 const nowHHMM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const isLiveClass = (i) => !i.free && i.status !== 'C' && i.status !== 'H';
-/** Time state of each class in the list, plus which one is next today. */
-function liveStates(list) {
-  const t = todayISO(), n = nowHHMM();
-  const states = list.map((i) => timeState(i.date, i.start, i.end, t, n));
-  const next = ctx.ui.date === t ? list.findIndex((i, k) => isLiveClass(i) && states[k] === 'later') : -1;
-  return { states, next, now: n };
-}
 
-function renderSchedule() {
-  const empty = emptySetup();
-  let body = empty;
-  if (!empty) {
-    const list = dayInstances();
-    const t = todayISO();
-    if (!list.length) {
-      const s = store.state.settings;
-      const outside = ctx.ui.date < s.semStart || ctx.ui.date > s.semEnd;
-      body = holidayCard(ctx.ui.date) || emptyCard('inbox', 'No classes this day', outside ? 'This date is outside your semester.' : 'Nothing scheduled in your timetable.');
-    } else {
-      const { states, next, now } = liveStates(list);
-      body = holidayCard(ctx.ui.date) + '<ol class="list">' + list.map((i, k) => {
-        const st = states[k];
-        if (i.free) return freeRow(i, 'li', st === 'over' ? 'over' : '');
-        const live = isLiveClass(i);
-        let chip = statusChip(i.status);
-        if (!i.status && live) {
-          if (st === 'now') chip = `<span class="chip live">Now · ends ${inWords(minutesBetween(now, i.end))}</span>`;
-          else if (k === next) chip = `<span class="chip">Next · ${inWords(minutesBetween(now, i.start))}</span>`;
-        }
-        const name = esc(subjectName(i.subjectId));
-        const quick = st === 'over' && live && !i.status
-          ? `<div class="quick" role="group" aria-label="Mark ${name}"><button type="button" data-act="mark" data-date="${i.date}" data-slot="${esc(i.slotId)}" data-st="A" aria-label="${name} ${fmtTime(i.start)}: Attended">${icon('check', { size: 16 })}Attended</button><button type="button" data-act="mark" data-date="${i.date}" data-slot="${esc(i.slotId)}" data-st="M" aria-label="${name} ${fmtTime(i.start)}: Missed">${icon('x', { size: 16 })}Missed</button></div>` : '';
-        const details = [i.type !== 'theory' ? `<span>${i.type === 'lab' ? 'Lab' : 'Tutorial'}</span>` : '', i.room ? `<span>${icon('pin', { size: 14 })}${esc(i.room)}</span>` : '', i.extra ? originChip(i) : ''].join('');
-        const tools = [
-          st !== 'over' && !i.status ? `<button type="button" class="textbtn" data-act="skip" data-date="${i.date}" data-slot="${esc(i.slotId)}" aria-label="Can I skip ${name} at ${fmtTime(i.start)}?">Can I skip?</button>` : '',
-          st !== 'over' ? swapBtn(i) : '',
-          i.extra && i.origin && !i.status ? undoChangeBtn(i) : '',
-        ].join('');
-        return `<li class="row ${st === 'over' ? 'over' : ''} ${st === 'now' && live ? 'now' : ''}">${timeCol(i)}<div class="grow">
-          <div class="head"><div class="subj">${name}</div>${chip}</div>
-          ${details ? `<div class="meta">${details}</div>` : ''}${quick}${tools ? `<div class="tools">${tools}</div>` : ''}</div></li>`;
-      }).join('') + '</ol>'
-        + (ctx.ui.date >= t && list.some((i, k) => isLiveClass(i) && i.status === null && states[k] !== 'over') ? `<div class="actions"><button type="button" data-act="plan-day" data-date="${ctx.ui.date}">Plan this day off</button></div>` : '');
-    }
+function classRow(i, ctxInfo) {
+  const { stats, thr, now, today, isNext } = ctxInfo;
+  if (i.free) return freeRow(i, 'div');
+  const st = stats[i.subjectId];
+  const name = subjectName(i.subjectId);
+  const when = `${fmtTime(i.start)} – ${fmtTime(i.end)}`;
+  const state = timeState(i.date, i.start, i.end, today, now);
+  const live = isLiveClass(i);
+  const tag = !i.status && live && state === 'now' ? `<span class="chip live">Now · ends ${inWords(minutesBetween(now, i.end))}</span>`
+    : !i.status && live && isNext ? `<span class="chip">Next · ${inWords(minutesBetween(now, i.start))}</span>` : '';
+  const kind = i.type === 'lab' ? '<span>Lab</span>' : i.type === 'tutorial' ? '<span>Tutorial</span>' : '';
+  const room = i.room ? `<span>${icon('pin', { size: 14 })}${esc(i.room)}</span>` : '';
+  const head = (right) => `<div class="head"><div class="grow"><div class="subj">${esc(name)}</div><div class="meta"><span>${when}</span>${kind}${room}${tag}${i.extra ? originChip(i) : ''}</div></div>${right}</div>`;
+  const row = (cls, inner, aria) => `<div class="row stack ${cls} ${state === 'now' && live ? 'now' : ''}" role="group" aria-label="${esc(name)}, ${aria}">${inner}</div>`;
+  if (i.status === 'R') {
+    const asOf = store.state.opening[i.subjectId]?.asOf;
+    return row('', `${head(statusChip('R'))}<div class="meta">In your totals up to ${esc(formatDay(asOf))}. Edit them in Previous attendance</div>`, `${fmtTime(i.start)}, already marked`);
   }
-  panels[1].innerHTML = dayNav('Schedule') + examBanner(ctx.ui.date) + remindBanner() + backupBanner() + body;
+  if (i.status === 'C') {
+    return row('cancelled', `${head(statusChip('C'))}<div class="tools"><button type="button" class="textbtn" data-act="mark" data-date="${i.date}" data-slot="${esc(i.slotId)}" data-st="N" aria-label="Restore ${esc(name)} at ${fmtTime(i.start)}">Restore this class</button></div>`, `${fmtTime(i.start)}, no class`);
+  }
+  const btn = (code, text, ic) => `<button type="button" data-act="mark" data-fk="m:${i.slotId}:${code}" data-date="${i.date}" data-slot="${esc(i.slotId)}" data-st="${code}"
+    aria-pressed="${(i.status ?? 'N') === code}" aria-label="${esc(name)} ${fmtTime(i.start)}: ${text}">${icon(ic, { size: 16 })}${text}</button>`;
+  const skip = !i.status && state !== 'over' ? `<button type="button" class="textbtn" data-act="skip" data-date="${i.date}" data-slot="${esc(i.slotId)}" aria-label="Can I skip ${esc(name)} at ${fmtTime(i.start)}?">Can I skip?</button>` : '';
+  const edit = i.extra && i.origin ? undoChangeBtn(i) : i.extra ? `<button type="button" class="textbtn" data-act="del-extra" data-id="${esc(i.slotId)}" aria-label="Delete extra class ${esc(name)}">Delete</button>` : '';
+  const marks = i.status === 'H' ? '<div class="meta">Holiday, so nothing to mark</div>' : `<div class="seg four">${btn('A', 'Attended', 'check')}${btn('M', 'Missed', 'x')}${btn('C', 'No class', 'minus')}${btn('N', 'Not yet', 'clock')}</div>`;
+  return row('', `${head(`<span class="pc ${statusOf(st.attended, st.held, thr)}">${fmtPct(percent(st.attended, st.held))}</span>`)}${marks}
+    <div class="tools"><span class="meta">${st.attended} of ${st.held} classes</span><span class="push"></span>${skip}${swapBtn(i)}${edit}</div>`, `${fmtTime(i.start)} to ${fmtTime(i.end)}`);
 }
 
-// ---------- Attendance panel ----------
-function renderAttendance() {
+function renderToday() {
   const empty = emptySetup();
-  const d = ctx.ui.date;
+  const d = ctx.ui.date, today = todayISO(), now = nowHHMM();
   let body = empty;
   if (!empty || store.state.extras.some((e) => e.date === d)) {
     const list = dayInstances();
-    const stats = computeStats(store.state);
-    const thr = store.state.settings.threshold;
+    const info = { stats: computeStats(store.state), thr: store.state.settings.threshold, now, today };
     const isHoliday = store.state.holidays[d] !== undefined;
-    const pending = unmarkedOver(list, todayISO(), nowHHMM());
+    const pending = unmarkedOver(list, today, now);
     const allBtn = pending.length > 1 ? `<button type="button" class="primary wide" data-act="all-present">${icon('check', { size: 18 })}Attended all ${pending.length}</button>` : '';
-    const rows = list.map((i) => {
-      if (i.free) return freeRow(i, 'div');
-      const st = stats[i.subjectId];
-      const name = subjectName(i.subjectId);
-      const when = `${fmtTime(i.start)} – ${fmtTime(i.end)}`;
-      const state = timeState(i.date, i.start, i.end, todayISO(), nowHHMM());
-      const nowTag = state === 'now' ? '<span class="chip live">Now</span>' : '';
-      const head = (right) => `<div class="head"><div class="grow"><div class="subj">${esc(name)}</div><div class="meta"><span>${when}</span>${nowTag}${i.extra ? originChip(i) : ''}</div></div>${right}</div>`;
-      if (i.status === 'R') {
-        const asOf = store.state.opening[i.subjectId]?.asOf;
-        return `<div class="row stack" role="group" aria-label="${esc(name)}, ${fmtTime(i.start)}, already marked">${head(statusChip('R'))}
-          <div class="meta">In your totals up to ${esc(formatDay(asOf))}. Edit them in Previous attendance</div></div>`;
-      }
-      if (i.status === 'C') return `<div class="row stack cancelled">${head(statusChip('C'))}<div class="tools"><button type="button" class="textbtn" data-act="mark" data-date="${i.date}" data-slot="${esc(i.slotId)}" data-st="N" aria-label="Restore ${esc(name)} at ${fmtTime(i.start)}">Restore this class</button></div></div>`;
-      const btn = (code, text, ic) => `<button type="button" data-act="mark" data-fk="m:${i.slotId}:${code}" data-date="${i.date}" data-slot="${esc(i.slotId)}" data-st="${code}"
-        aria-pressed="${(i.status ?? 'N') === code}" aria-label="${esc(name)} ${fmtTime(i.start)}: ${text}">${icon(ic, { size: 16 })}${text}</button>`;
-      const edit = i.extra && i.origin ? undoChangeBtn(i) : i.extra ? `<button type="button" class="textbtn" data-act="del-extra" data-id="${esc(i.slotId)}" aria-label="Delete extra class ${esc(name)}">Delete</button>` : '';
-      return `<div class="row stack" role="group" aria-label="${esc(name)}, ${fmtTime(i.start)} to ${fmtTime(i.end)}">
-        ${head(`<span class="pc ${statusOf(st.attended, st.held, thr)}">${fmtPct(percent(st.attended, st.held))}</span>`)}
-        ${i.status === 'H' ? '<div class="meta">Holiday, so nothing to mark</div>' : `<div class="seg four">${btn('A', 'Attended', 'check')}${btn('M', 'Missed', 'x')}${btn('C', 'No class', 'minus')}${btn('N', 'Not yet', 'clock')}</div>`}
-        <div class="tools"><span class="meta">${st.attended} of ${st.held} classes</span><span class="push"></span>${swapBtn(i)}${edit}</div></div>`;
-    }).join('');
-    body = holidayCard(d) + allBtn + (list.length ? `<div class="list">${rows}</div>` : (isHoliday ? '' : emptyCard('inbox', 'No classes this day', 'Use the week strip or date picker to find a day with classes. You can mark past and future days.')))
-      + `<div class="actions"><button type="button" data-act="add-extra" data-date="${d}">${icon('plus', { size: 18 })}Add a class</button>${isHoliday ? '' : `<button type="button" data-act="holiday" data-date="${d}">Mark as holiday</button>`}</div>`;
+    const nextIdx = d === today ? list.findIndex((i) => isLiveClass(i) && timeState(i.date, i.start, i.end, today, now) === 'later') : -1;
+    const rows = list.map((i, k) => classRow(i, { ...info, isNext: k === nextIdx })).join('');
+    const canPlan = d >= today && list.some((i) => isLiveClass(i) && i.status === null && timeState(i.date, i.start, i.end, today, now) !== 'over');
+    body = holidayCard(d) + allBtn
+      + (list.length ? `<div class="list">${rows}</div>` : (isHoliday ? '' : emptyCard('inbox', 'No classes this day', d < store.state.settings.semStart || d > store.state.settings.semEnd ? 'This date is outside your semester.' : 'Nothing is scheduled in your timetable. Use the week strip to find a day with classes.')))
+      + `<div class="actions"><button type="button" data-act="add-extra" data-date="${d}">${icon('plus', { size: 18 })}Add a class</button>${isHoliday ? '' : `<button type="button" data-act="holiday" data-date="${d}">Mark as holiday</button>`}${canPlan ? `<button type="button" data-act="plan-day" data-date="${d}">Plan this day off</button>` : ''}</div>`;
   }
-  panels[2].innerHTML = dayNav('Attendance') + examBanner(ctx.ui.date) + body;
+  panels[1].innerHTML = dayNav('Today') + examBanner(d) + body;
 }
 
 // ---------- Subjects panel ----------
@@ -248,13 +200,13 @@ function renderStats() {
   const thr = s.settings.threshold;
   const head = backupBanner() + `<p class="target-note"><span>Line at ${thr}% is your own target, not an official VTU rule</span><button type="button" class="textbtn" data-act="open-settings">Change</button></p>`;
   if (!s.subjects.length) {
-    panels[3].innerHTML = head + emptyCard('chart', 'No subjects yet', 'Subjects appear when you add a timetable, or add them with previous attendance.',
+    panels[2].innerHTML = head + emptyCard('chart', 'No subjects yet', 'Subjects appear when you add a timetable, or add them with previous attendance.',
       '<button class="primary" type="button" data-act="open-timetable">Set up timetable</button><button type="button" data-act="open-previous">Add previous attendance</button>');
     return;
   }
   // lowest first, so what needs attention is at the top; subjects with nothing counted go last
   const rank = (sub) => percent(stats[sub.id].attended, stats[sub.id].held) ?? Infinity;
-  panels[3].innerHTML = head + '<ul class="list">' + [...s.subjects].sort((a, b) => rank(a) - rank(b)).map((sub) => {
+  panels[2].innerHTML = head + '<ul class="list">' + [...s.subjects].sort((a, b) => rank(a) - rank(b)).map((sub) => {
     const x = stats[sub.id];
     const p = percent(x.attended, x.held);
     const st = statusOf(x.attended, x.held, thr);
@@ -270,7 +222,7 @@ function renderStats() {
   }).join('') + '</ul>';
 }
 
-const TITLES = ['Home', 'Schedule', 'Attendance', 'Subjects'];
+const TITLES = ['Home', 'Today', 'Subjects'];
 function liveSubtitle() {
   if (ctx.ui.date !== todayISO()) return formatLong(ctx.ui.date);
   const list = dayInstances().filter(isLiveClass);
@@ -284,11 +236,11 @@ function liveSubtitle() {
 }
 function paintChrome() {
   $('#topTitle').textContent = TITLES[current];
-  $('#topSub').textContent = current === 3 ? `${store.state.subjects.length} subject${store.state.subjects.length === 1 ? '' : 's'}` : current === 0 ? formatLong(todayISO()) : liveSubtitle();
+  $('#topSub').textContent = current === 2 ? `${store.state.subjects.length} subject${store.state.subjects.length === 1 ? '' : 's'}` : current === 0 ? formatLong(todayISO()) : liveSubtitle();
 }
 function render() {
   const active = document.activeElement?.dataset?.fk;
-  panels[0].innerHTML = renderHome(); renderSchedule(); renderAttendance(); renderStats();
+  panels[0].innerHTML = renderHome(); renderToday(); renderStats();
   paintChrome();
   $('#undoBtn').disabled = !store.canUndo();
   $('#undoBtn').setAttribute('aria-label', store.canUndo() ? `Undo: ${store.undoLabel()}` : 'Undo last change');
@@ -315,19 +267,10 @@ store.subscribe((info) => {
 function setCurrent(i) {
   current = i;
   tabs.forEach((t, k) => { t.setAttribute('aria-selected', String(k === i)); t.tabIndex = k === i ? 0 : -1; });
-  panels.forEach((p, k) => { p.inert = k !== i; });
+  panels.forEach((p, k) => { p.hidden = k !== i; });
   paintChrome();
 }
-const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-function goTo(i, instant) {
-  setCurrent(i);
-  pager.scrollTo({ left: i * pager.clientWidth, behavior: instant || reduce.matches ? 'auto' : 'smooth' });
-}
-let scrollTimer;
-pager.addEventListener('scroll', () => {
-  clearTimeout(scrollTimer);
-  scrollTimer = setTimeout(() => { const i = Math.round(pager.scrollLeft / pager.clientWidth); if (i !== current) setCurrent(i); }, 80);
-}, { passive: true });
+function goTo(i) { setCurrent(i); window.scrollTo(0, 0); }
 tabs.forEach((t, i) => {
   t.addEventListener('click', () => goTo(i));
   t.addEventListener('keydown', (e) => {
@@ -335,7 +278,6 @@ tabs.forEach((t, i) => {
     if (n !== null && tabs[n]) { e.preventDefault(); goTo(n); tabs[n].focus(); }
   });
 });
-addEventListener('resize', () => pager.scrollTo({ left: current * pager.clientWidth, behavior: 'auto' }));
 
 // ---------- actions ----------
 const setDate = (d) => { ctx.ui.date = d; render(); };
@@ -356,7 +298,6 @@ const actions = {
       else d.logs[logKey(date, slot)] = { sid: inst.subjectId, st };
     });
   },
-  'goto-attendance': () => goTo(2),
   'sub-open': (el) => { ctx.ui.openSubject = ctx.ui.openSubject === el.dataset.sid ? null : el.dataset.sid; render(); },
   'all-present': () => {
     const pending = unmarkedOver(dayInstances(), todayISO(), nowHHMM());
@@ -419,6 +360,22 @@ document.addEventListener('touchend', (e) => {
   if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) setDate(addDays(ctx.ui.date, dx < 0 ? 1 : -1));
 }, { passive: true });
 
+// a long, mostly sideways flick on empty page area moves to the next or previous tab
+let tx = null, ty = null;
+document.addEventListener('touchstart', (e) => {
+  const blocked = e.touches.length > 1 || document.querySelector('dialog[open]') || document.body.classList.contains('locked')
+    || e.target.closest('[data-swipe="day"], input, textarea, select, table, button');
+  if (blocked) { tx = null; return; }
+  tx = e.touches[0].clientX; ty = e.touches[0].clientY;
+}, { passive: true });
+document.addEventListener('touchend', (e) => {
+  if (tx === null) return;
+  const dx = e.changedTouches[0].clientX - tx, dy = e.changedTouches[0].clientY - ty;
+  tx = null;
+  const to = current + (dx < 0 ? 1 : -1);
+  if (Math.abs(dx) > 90 && Math.abs(dx) > Math.abs(dy) * 2.5 && to >= 0 && to < panels.length) goTo(to);
+}, { passive: true });
+
 // ---------- study to-do ----------
 function editTasks(fn, label) {
   const day = todayISO();
@@ -456,9 +413,8 @@ $('#menuBtn').innerHTML = icon('menu', { size: 22 });
 document.querySelectorAll('[data-ic]').forEach((el) => { el.innerHTML = icon(el.dataset.ic, { size: 22 }); });
 if (store.loadNotice) { const n = $('#notice'); n.textContent = store.loadNotice; n.hidden = false; }
 const params = new URLSearchParams(location.search);
-const view = (params.get('view') || location.hash.slice(1) || 'home').toLowerCase();
+const view = (params.get('open') || 'home').toLowerCase();
 if (isISODate(params.get('date'))) ctx.ui.date = params.get('date');
 render();
 setCurrent(VIEWS[view] ?? 0);
-requestAnimationFrame(() => goTo(VIEWS[view] ?? 0, true));
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});

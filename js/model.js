@@ -381,6 +381,20 @@ export function timeState(date, start, end, today, nowHHMM) {
   return 'later';
 }
 
+/** All subjects added together, for the one big number on Home. pct is null until a class is counted. */
+export function overallStats(stats) {
+  let attended = 0, held = 0;
+  for (const x of Object.values(stats)) { attended += x.attended; held += x.held; }
+  return { attended, held, pct: held ? (attended / held) * 100 : null };
+}
+
+/** A fresh term: timetable, subjects, marks, exams and plans are cleared; the target, eligibility and backup reminders carry over. */
+export function newSemesterState(state) {
+  const fresh = emptyState();
+  const { threshold, eligibleAt, lastBackup, backupSnooze } = state.settings;
+  return { ...fresh, version: state.version, settings: { ...fresh.settings, threshold, eligibleAt, lastBackup, backupSnooze } };
+}
+
 /** Classes that have finished but have no mark yet. */
 export const unmarkedOver = (list, today, nowHHMM) => list.filter((i) => !i.free && i.status === null && timeState(i.date, i.start, i.end, today, nowHHMM) === 'over');
 

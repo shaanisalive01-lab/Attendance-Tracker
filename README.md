@@ -28,10 +28,10 @@ The app icon is a meme (`icons/*.png`, cut from a 1200px square). To change it, 
 
 ## iOS Shortcut that opens Today
 
-The app reads a `view` query parameter: `?view=today` (Schedule panel, today), `?view=attendance`, `?view=stats`. Optionally `&date=YYYY-MM-DD`.
+The app always opens on Home. Deep links use an `open` query parameter: `?open=today` opens the Today tab, `?open=stats` opens Subjects. Optionally add `&date=YYYY-MM-DD`. (Old `?view=` links now just open Home.)
 
 1. Open the **Shortcuts** app → **+** (new shortcut).
-2. Add the action **Open URLs** and enter `https://YOUR-HOST/attendance-tracker/?view=today` (your real address).
+2. Add the action **Open URLs** and enter `https://YOUR-HOST/attendance-tracker/?open=today` (your real address).
 3. Name it "Today's classes". Optionally **Add to Home Screen**, or create an Automation (e.g. "when I arrive at college") that runs it.
 
 Notes: a Shortcut opens the URL in Safari, which has separate storage from the Home Screen app (see above). If you use the Home Screen app, just tap its icon: it always opens on today's schedule.
@@ -49,7 +49,7 @@ Swiping: the three main panels swipe sideways. Because that would clash with swi
 
 ## Added features
 
-- **Home and exams**: the app now opens on Home: a countdown to the next exam, study days left (exam days excluded), a readiness rating per paper with a progress bar, a "revise today" pick (lowest readiness against least time), a daily when/where/what study plan with a streak (implementation intentions), and attendance that needs fixing before end sems. Exams are added in Menu → Exams, one by one or from an exam-list file (`"app": "attendance-tracker-exams"`), and appear on the Schedule, Attendance panel and Calendar. `?view=home` opens Home; `?view=today` still opens the Schedule.
+- **Home and exams**: the app now opens on Home: a countdown to the next exam, study days left (exam days excluded), a readiness rating per paper with a progress bar, a "revise today" pick (lowest readiness against least time), a daily when/where/what study plan with a streak (implementation intentions), and attendance that needs fixing before end sems. Exams are added in Menu → Exams, one by one or from an exam-list file (`"app": "attendance-tracker-exams"`), and appear on the Schedule, Attendance panel and Calendar. Home is the default screen; `?open=today` opens Today.
 - **Previous attendance from your college report**: Menu → Add previous attendance → **From report**. Upload the portal's attendance report (PDF, or a screenshot of its course-wise summary). The app finds the table with Total/Held and Present/Attended columns, checks every row against the report's own percentage, matches courses to your subjects by code (you choose for the ones it can't match), and saves them as opening balances up to the report's end date. It offers to remove marks you already made up to that date so nothing is counted twice.
 - **No class / holidays**: on the Attendance panel, mark a single class “No class” (counts as nothing) or the whole day as a holiday. Holiday and cancelled classes are skipped in all projections.
 - **Free periods**: cells such as LG, LIB, Free or Library become free periods. They are never counted, they show as empty slots, and “Add a class here” puts a one-off class into one.
@@ -60,7 +60,7 @@ Swiping: the three main panels swipe sideways. Because that would clash with swi
 - **Plan a day off** (Menu, or the button under a future day's classes): which subjects stay above the target if you skip every class that day.
 - **Exam eligibility badge** (Settings): off by default. You enter the percentage your college gives you; the app does not know any college's rules.
 - **Lab split** (timetable editor): option to track lab classes as separate “… Lab” subjects.
-- **Reminders**: an in-app card appears when today's finished classes are unmarked. iOS gives web apps no dependable notifications, so for a daily nudge create a Shortcuts automation: **Automation → Time of Day → Open URLs** with `https://YOUR-HOST/attendance-tracker/?view=attendance`, run each evening.
+- **Reminders**: an in-app card appears when today's finished classes are unmarked. iOS gives web apps no dependable notifications, so for a daily nudge create a Shortcuts automation: **Automation → Time of Day → Open URLs** with `https://YOUR-HOST/attendance-tracker/?open=today`, run each evening.
 - **Backup nudge**: a card appears when there is data and no backup in 14 days (snooze for a week).
 
 ## Home Screen widget (via Scriptable)
@@ -141,3 +141,9 @@ tests/            node:test suites
 ## How this was built
 
 You asked for one agent per role. I did the roles in sequence myself (architecture → calculations and tests first → parser/OCR with tests → UI → QA) rather than spawning separate agents, to keep the code consistent. No code reviewer or security-reviewer agent pass was run.
+
+## Layout and next semester
+
+- Three tabs: **Home** (exam countdown, overall attendance half-circle with your target marked, study ideas), **Today** (the day's classes with what is on now, and marking), **Subjects** (lowest percentage first, tap one for details).
+- The page scrolls like a normal web page with a pinned header and tab bar, so pinch-zoom and the on-screen keyboard cannot push the interface out of view.
+- **Menu > Settings > Start a new semester** downloads a backup of the finished semester, then clears the timetable, subjects, marks and exams. Your target percentage, eligibility number and name stay. Undo is available straight afterwards.

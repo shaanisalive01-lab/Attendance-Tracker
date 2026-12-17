@@ -9,7 +9,7 @@ let script = null;
 
 export function openWidget(back = null) {
   const sum = widgetSummary(ctx.store.state, todayISO());
-  const appUrl = new URL('?view=today', location.href).href;
+  const appUrl = new URL('?open=today', location.href).href;
   showSheet({
     title: 'Home Screen widget', back: back || ctx.closeSheet, keepScroll: true,
     html: `<p class="hint" style="margin-top:0">A web app cannot draw a widget itself. This uses the free <strong>Scriptable</strong> app to draw one from a small data file. The widget shows your next classes and lowest subjects, and the lock screen versions work too.</p>

@@ -9,7 +9,7 @@ import { openWidget } from './widget-sheet.js';
 import { openExams } from './exams.js';
 import { openProfile, idLine } from './profile-sheet.js';
 import { hasProfile } from './profile.js';
-import { computeStats, upcomingCounts, instancesBetween, makeBackup, validateBackup, THRESHOLDS, findSubject, mergeSubjects } from './model.js';
+import { computeStats, upcomingCounts, instancesBetween, makeBackup, validateBackup, THRESHOLDS, findSubject, mergeSubjects, newSemesterState } from './model.js';
 import { percent, skipAllowance, recovery, statusOf, projectMiss, projectAttend, projectSemesterEnd, semesterSkipBudget } from './calc.js';
 import { icon } from './icons.js';
 import { formatLong, fmtTime, isISODate, todayISO } from './dates.js';
@@ -57,6 +57,8 @@ export function openSettings(errors = []) {
       ${s.subjects.length > 1 ? `<div class="grid2" style="margin-top:8px;align-items:end"><div class="field" style="margin:0"><label for="mg-${x.id}">Merge into</label><select id="mg-${x.id}"><option value="">Choose…</option>${s.subjects.filter((o) => o.id !== x.id).map((o) => `<option value="${o.id}">${esc(o.name)}</option>`).join('')}</select></div>
       <button type="button" data-sact="merge" data-id="${x.id}" aria-label="Merge ${esc(x.name)} into the chosen subject">Merge</button></div>` : ''}</div>`).join('') : '<p class="hint">None yet.</p>'}
       ${s.subjects.length > 1 ? '<p class="hint">Merging moves the timetable slots, marks and opening balance of a subject into another subject, so they share one percentage. Labs stay labs. Use it when your college counts a lab or tutorial under its course.</p>' : ''}</div>
+    <div class="card"><h3>New semester</h3><p class="hint" style="margin-top:0">Downloads a backup of this semester first, then clears the timetable, subjects, marks and exams so you can set up the next one. Your target percentage, exam eligibility and name stay.</p>
+      <button type="button" class="primary" data-sact="newsem">Start a new semester</button></div>
     <div class="card"><h3>Reset</h3><p class="hint">Erases the timetable, subjects, opening balances and all logged attendance. Your name, roll number and passcode are removed too, and cannot be undone.</p>
       <button type="button" class="danger" data-sact="reset">Erase everything</button></div>`,
     acts: {
@@ -98,6 +100,13 @@ export function openSettings(errors = []) {
           for (const [k, v] of Object.entries(d.logs)) if (v.sid === id) delete d.logs[k];
         });
         openSettings();
+      },
+      newsem: async () => {
+        if (!confirm('Start a new semester? A backup of this one downloads first, then the timetable, subjects, marks and exams are cleared. You can undo this straight afterwards.')) return;
+        await download(false);
+        ctx.store.commit('New semester started', (d) => { Object.assign(d, newSemesterState(d)); });
+        ctx.closeSheet();
+        ctx.goTo(0);
       },
       reset: () => {
         if (!confirm('Erase all data on this device? Attendance can be undone straight afterwards, but your name, roll number and passcode cannot. Export a backup first if unsure.')) return;
