@@ -85,24 +85,37 @@ const fileFor = (p) => {
   return { ics, count: count(ics), file: new File([ics], `attendance-calendar-${todayISO()}.ics`, { type: 'text/calendar' }) };
 };
 
+const ICS_CACHE = 'attendance-ics';
+const icsUrl = () => new URL('calendar.ics', location.href).href;
+
+/** Stores the current file where the service worker serves it, so it can be opened as a normal web address. */
+async function publish(p) {
+  const { ics, count: n } = fileFor(p);
+  if (!n || !('caches' in window)) return { ok: false, n };
+  const cache = await caches.open(ICS_CACHE);
+  await cache.put(icsUrl(), new Response(ics, { headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': 'inline; filename="attendance-calendar.ics"' } }));
+  return { ok: true, n };
+}
+
 export function openCalendarExport() {
   const p = prefs(), sum = summary(ctx.store.state);
+  let ready = Promise.resolve({ ok: false, n: 0 });
+  const refresh = () => { ready = publish(readPrefs()).catch(() => ({ ok: false, n: 0 })); };
   showSheet({
     title: 'Add to Calendar', back: null,
-    html: `<div class="card"><label class="checkrow"><input type="checkbox" id="ceClasses" ${p.classes ? 'checked' : ''}><span>Weekly timetable<small class="hint" style="display:block">${esc(sum.classes)}. Holidays and "no class" days are skipped.</small></span></label>
-      <div class="field"><label for="ceAlarm">Class reminder</label><select id="ceAlarm">${REMINDERS.map(([m, t]) => `<option value="${m}" ${p.classAlarm === m ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
-    <div class="card"><label class="checkrow"><input type="checkbox" id="ceExams" ${p.exams ? 'checked' : ''}><span>Exams<small class="hint" style="display:block">${esc(sum.exams)}. Papers with no time become all-day events.</small></span></label>
-      <label class="checkrow"><input type="checkbox" id="ceExamAlarm" ${p.examAlarm ? 'checked' : ''}><span>Remind me the day before and an hour before</span></label></div>
+    html: `<div class="card"><label class="checkrow"><input type="checkbox" id="ceClasses" data-sin="ce" ${p.classes ? 'checked' : ''}><span>Weekly timetable<small class="hint" style="display:block">${esc(sum.classes)}. Holidays and "no class" days are skipped.</small></span></label>
+      <div class="field"><label for="ceAlarm">Class reminder</label><select id="ceAlarm" data-sin="ce">${REMINDERS.map(([m, t]) => `<option value="${m}" ${p.classAlarm === m ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
+    <div class="card"><label class="checkrow"><input type="checkbox" id="ceExams" data-sin="ce" ${p.exams ? 'checked' : ''}><span>Exams<small class="hint" style="display:block">${esc(sum.exams)}. Papers with no time become all-day events.</small></span></label>
+      <label class="checkrow"><input type="checkbox" id="ceExamAlarm" data-sin="ce" ${p.examAlarm ? 'checked' : ''}><span>Remind me the day before and an hour before</span></label></div>
     <div class="actions"><button type="button" class="primary" data-sact="open">${icon('calendar', { size: 18 })}Add to Calendar</button><button type="button" data-sact="share">${icon('save', { size: 18 })}Share or save to Files</button></div>
-    <p class="hint">If Add to Calendar does nothing, use Share or save to Files, then tap the saved file.</p>`,
+    <p class="hint">Add to Calendar opens the file in your browser, where iPhone offers <strong>Add All</strong>. If it doesn't, use Share or save to Files, then tap the saved file.</p>`,
     acts: {
-      open: () => {
-        const { ics, count: n, file } = fileFor(readPrefs());
-        if (!n) { ctx.toast('Nothing to add. Tick something that has entries'); return; }
-        const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
-        if (!window.open(url, '_blank')) { const a = Object.assign(document.createElement('a'), { href: url, download: file.name }); document.body.append(a); a.click(); a.remove(); }
-        setTimeout(() => URL.revokeObjectURL(url), 60000);
-        ctx.toast(`${n} event${n === 1 ? '' : 's'} ready`);
+      open: async () => {
+        const status = await ready;
+        if (!status.n) { ctx.toast('Nothing to add. Tick something that has entries'); return; }
+        if (!status.ok || !navigator.serviceWorker?.controller) { ctx.toast('Close and reopen the app once, then try again, or use Share'); return; }
+        const url = `${icsUrl()}?t=${Date.now()}`;
+        if (!window.open(url, '_blank')) location.href = url;
       },
       share: async () => {
         const { count: n, file } = fileFor(readPrefs());
@@ -117,5 +130,7 @@ export function openCalendarExport() {
         ctx.toast('Calendar file saved');
       },
     },
+    inputs: { ce: refresh },
   });
+  refresh();
 }

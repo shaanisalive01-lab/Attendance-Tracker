@@ -1,5 +1,6 @@
 // Offline shell + runtime cache for the OCR libraries (downloaded once, then reused).
-const VERSION = 'v15';
+const VERSION = 'v16';
+const ICS = 'attendance-ics'; // the calendar file the app builds on the phone, served from a real URL so iOS offers Add to Calendar
 const SHELL = `shell-${VERSION}`;
 const RUNTIME = `runtime-${VERSION}`;
 const FILES = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'icons/icon-192.png?v=2', 'icons/icon-512.png?v=2', 'icons/apple-touch-icon.png?v=2',
@@ -9,12 +10,16 @@ self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => ![SHELL, RUNTIME].includes(k)).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => ![SHELL, RUNTIME, ICS].includes(k)).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  if (url.origin === location.origin && url.pathname.endsWith('/calendar.ics')) {
+    e.respondWith(caches.open(ICS).then((c) => c.match(url.origin + url.pathname)).then((r) => r || new Response('No calendar file yet. Open the app, go to Schedule and tap Add to Apple Calendar.', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } })));
+    return;
+  }
   if (url.origin === location.origin) {
     // network-first so updates arrive, fall back to cache offline
     // always ask the server whether the file changed (no 10-minute browser cache), so updates show on the next open

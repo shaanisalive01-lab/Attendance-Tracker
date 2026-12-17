@@ -464,7 +464,7 @@ document.addEventListener('visibilitychange', () => {
 function wipeEverything() {
   ctx.vault.erase();
   for (const k of Object.keys(localStorage)) if (k.startsWith('attendance-tracker/')) localStorage.removeItem(k);
-  location.reload();
+  caches.delete('attendance-ics').finally(() => location.reload());
 }
 initLock(ctx.vault, { wipeAll: wipeEverything, unlocked: () => { render(); syncExamFeed(); if (current === 0) requestAnimationFrame(bootDial); }, changed: () => {} });
 $('#menuBtn').innerHTML = icon('menu', { size: 22 });
