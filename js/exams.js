@@ -40,13 +40,15 @@ function draw(back) {
       html += `<button type="button" class="list-btn" data-sact="edit" data-id="${esc(e.id)}" aria-label="Edit ${esc(examName(e))} on ${esc(formatDay(e.date))}"><span class="lead">${d < 0 ? icon('check', { size: 20 }) : `<b style="font-size:.95rem">${d}</b>`}</span>
         <span><strong>${esc(examName(e))}</strong><small>${esc(formatDay(e.date))}${e.start ? ` · ${fmtTime(e.start)}${e.end ? `–${fmtTime(e.end)}` : ''}` : ''}${e.code ? ` · ${esc(e.code)}` : ''}${d < 0 ? ' · done' : ''}</small></span><span class="chev">${icon('chevron-right', { size: 18 })}</span></button>`;
     }
-    html += `<div class="card" style="margin-top:16px"><h3>Import an exam list</h3><p class="hint" style="margin-top:0">A file made for this app (.json). Exams already here are skipped, so importing twice is safe.</p>
+    html += `<div class="card" style="margin-top:16px"><h3>Read from a photo or PDF</h3><p class="hint" style="margin-top:0">Take a photo of the exam timetable. You check every row before anything is saved.</p><div class="actions"><button type="button" data-sact="reader">${icon('calendar', { size: 18 })}Read exam timetable</button></div></div>
+    <div class="card" style="margin-top:12px"><h3>Import an exam list</h3><p class="hint" style="margin-top:0">A file made for this app (.json). Exams already here are skipped, so importing twice is safe.</p>
       <label for="exFile">Exam list file</label><input id="exFile" type="file" accept="application/json,.json" data-sin="exfile"></div>`;
   }
   showSheet({
     title: 'Exams', back: back || ctx.closeSheet, keepScroll: !!editing,
     html,
     acts: {
+      reader: () => import('./exam-reader.js').then((m) => m.openExamReader(() => openExams(back))),
       add: () => { editing = { _new: true, id: `ex${newId()}`, kind: 'ia', series: '', title: '', code: '', subjectId: '', date: todayISO(), start: '', end: '', readiness: 0 }; errors = []; info = []; draw(back); },
       edit: (el) => { editing = { ...s.exams.find((x) => x.id === el.dataset.id) }; errors = []; info = []; draw(back); },
       cancel: () => { editing = null; errors = []; draw(back); },

@@ -255,6 +255,15 @@ svg.mini { flex: none; width: 56px; height: 34px; overflow: visible; }
 .addrow button { padding: 0; }
 .lead-in { margin: 0 0 var(--s2); }
 
+ .week-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.wk-day { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: var(--s2); padding: var(--s3) 0; border-bottom: 1px solid var(--line); }
+.wk-name { font-size: .875rem; color: var(--muted); padding-top: 4px; }
+.wk-day.today .wk-name { color: var(--accent); }
+.wk-slots { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.wk-slot { display: inline-flex; flex-direction: column; max-width: 100%; overflow-wrap: anywhere; padding: 5px 9px; border-radius: 10px; background: var(--surface); font-size: .8125rem; font-weight: 500; line-height: 1.25; }
+.wk-slot small { font-size: .6875rem; font-weight: 400; color: var(--muted); }
+.wk-slot.lab { box-shadow: inset 0 0 0 1px var(--accent); }
+.wk-slot.free { background: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
 .cal-card { padding: var(--s4); border-radius: var(--r-lg); background: var(--surface); }
 
 /* ---------- cards, banners, empty states ---------- */

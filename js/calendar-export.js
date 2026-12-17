@@ -2,7 +2,9 @@
 import { ctx, esc } from './ctx.js';
 import { icon } from './icons.js';
 import { showSheet } from './sheet-core.js';
-import { formatDay, todayISO } from './dates.js';
+import { DAY_SHORT, fmtTime, formatDay, fromISO, todayISO, weekday } from './dates.js';
+import { daysUntil, upcomingExams } from './model.js';
+import { openPlanner } from './planner.js';
 import { buildIcs } from './ics.js';
 import { openCalendar } from './calendar.js';
 
@@ -20,23 +22,54 @@ function summary(s) {
   };
 }
 
-/** The Schedule tab: read in a timetable or exams, then put them in Apple Calendar. */
+const nowHHMM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const row = (act, ic, title, sub) => `<button type="button" class="list-btn" data-act="${act}"><span class="lead">${icon(ic, { size: 22 })}</span><span><strong>${title}</strong><small>${sub}</small></span><span class="chev">${icon('chevron-right', { size: 18 })}</span></button>`;
+
+function examsSection(s) {
+  const today = todayISO(), ups = upcomingExams(s, today, nowHHMM());
+  const name = (e) => e.title || s.subjects.find((x) => x.id === e.subjectId)?.name || e.code;
+  const list = ups.length ? `<ul class="hlist">${ups.slice(0, 6).map((e) => {
+    const d = fromISO(e.date), left = daysUntil(e.date, today);
+    return `<li><div class="dleft"><b>${d.getDate()}</b><small>${d.toLocaleDateString(undefined, { month: 'short' })}</small></div>
+      <div class="grow"><div class="subj">${esc(name(e))}</div><div class="meta"><span>${esc(e.series || 'Exam')}</span>${e.start ? `<span>${fmtTime(e.start)}</span>` : '<span>All day</span>'}</div></div>
+      <span class="chip ${left <= 3 ? 'amber' : ''}">${left === 0 ? 'Today' : left === 1 ? 'Tomorrow' : `In ${left} days`}</span></li>`;
+  }).join('')}</ul>${ups.length > 6 ? `<button type="button" class="textbtn" data-act="open-exams">See all ${ups.length}</button>` : ''}` : '<p class="hint lead-in">No exams coming up. Read your exam timetable from a photo, or add them by hand.</p>';
+  return `<section class="hsec" style="margin-top:8px"><button type="button" class="sechead" data-act="open-exams">Exams<span aria-hidden="true">${icon('chevron-right', { size: 20 })}</span></button>${list}
+    <div class="actions"><button type="button" class="primary" data-act="read-exams">${icon('calendar', { size: 18 })}Read exam timetable</button></div></section>`;
+}
+
+/** The weekly timetable at a glance: one line per day, today first in colour. */
+function weekSection(s) {
+  const name = (r) => (r.type === 'free' ? (r.label || 'Free') : s.subjects.find((x) => x.id === r.subjectId)?.name || 'Class');
+  const days = [1, 2, 3, 4, 5, ...(s.template.some((r) => r.day === 6) ? [6] : [])];
+  if (!s.template.length) return `<section class="hsec"><h2 class="htitle">My week</h2><p class="hint lead-in">No timetable yet.</p><div class="actions"><button type="button" data-act="open-timetable">Set up timetable</button></div></section>`;
+  const today = weekday(todayISO());
+  return `<section class="hsec"><div class="hrow"><h2 class="htitle">My week</h2><button type="button" class="textbtn" data-act="open-timetable">Edit</button></div>
+    <ul class="week-list">${days.map((d) => {
+    const rows = s.template.filter((r) => r.day === d).sort((a, b) => a.start.localeCompare(b.start));
+    return `<li class="wk-day ${d === today ? 'today' : ''}"><b class="wk-name">${DAY_SHORT[d]}</b><div class="wk-slots">${rows.length ? rows.map((r) => `<span class="wk-slot ${r.type === 'free' ? 'free' : r.type}"><small>${fmtTime(r.start).replace(' ', '')}</small>${esc(name(r))}</span>`).join('') : '<span class="hint">No classes</span>'}</div></li>`;
+  }).join('')}</ul></section>`;
+}
+
+/** The Schedule tab: exams, the week, the calendar export, and the tools that were hiding in the menu. */
 export function renderScheduleTab(s) {
   const sum = summary(s);
-  const row = (act, ic, title, sub) => `<button type="button" class="list-btn" data-act="${act}"><span class="lead">${icon(ic, { size: 22 })}</span><span><strong>${title}</strong><small>${sub}</small></span><span class="chev">${icon('chevron-right', { size: 18 })}</span></button>`;
-  return `<section class="hsec" style="margin-top:8px"><h2 class="htitle">Put it in your calendar</h2>
+  return `${examsSection(s)}${weekSection(s)}
+    <section class="hsec"><h2 class="htitle">Apple Calendar</h2>
       <div class="cal-card"><dl class="kv"><dt>Weekly timetable</dt><dd>${esc(sum.classes)}</dd><dt>Exams</dt><dd>${esc(sum.exams)}</dd></dl>
-      <button type="button" class="primary wide" style="margin:var(--s3) 0 0" data-act="cal-export" ${sum.ready ? '' : 'disabled'}>${icon('calendar', { size: 18 })}Add to Apple Calendar</button>
-      <p class="hint">Makes a calendar file. Opening it on your iPhone offers Add to Calendar. Adding it again updates the same events, it does not duplicate them.</p></div></section>
-    <section class="hsec"><h2 class="htitle">Read in your schedule</h2>
-      ${row('open-timetable', 'calendar', 'Timetable', 'Scan a photo or PDF, paste from Excel or Word, or type it in')}
-      ${row('open-exams', 'zap', 'Exams', 'Add dates one by one, or import an exam list file')}
-      ${row('open-cal', 'grid', 'Attendance calendar', 'Month view coloured by attended and missed days')}</section>`;
+      <button type="button" class="wide" style="margin:var(--s3) 0 0" data-act="cal-export" ${sum.ready ? '' : 'disabled'}>${icon('calendar', { size: 18 })}Add to Apple Calendar</button>
+      <p class="hint">Opening the file on your iPhone offers Add to Calendar. Adding it again updates the same events.</p></div></section>
+    <section class="hsec"><h2 class="htitle">More</h2>
+      ${row('open-cal', 'grid', 'Attendance calendar', 'Month view coloured by attended and missed days')}
+      ${row('open-planner', 'zap', 'Plan a day off', 'See which subjects can afford a skipped day')}
+      ${row('open-previous', 'history', 'Add previous attendance', 'Opening totals or bulk-mark a date range')}</section>`;
 }
 
 export const scheduleActions = {
   'cal-export': () => openCalendarExport(),
   'open-cal': () => openCalendar(null),
+  'open-planner': () => openPlanner(null),
+  'read-exams': () => import('./exam-reader.js').then((m) => m.openExamReader(null)),
 };
 
 function readPrefs() {
