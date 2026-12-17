@@ -14,7 +14,11 @@ function iosSwitch() {
 }
 
 /** kind: 'tap' (one light tick) or 'success' (two quick ticks). Never throws, does nothing where unsupported. */
+let lastAt = 0;
 export function haptic(kind = 'tap') {
+  const now = Date.now();
+  if (now - lastAt < 30) return; // sliding fires fast; one tick per move is plenty
+  lastAt = now;
   try {
     if (typeof navigator.vibrate === 'function') { navigator.vibrate(kind === 'success' ? [10, 40, 14] : 8); return; }
     const label = iosSwitch();

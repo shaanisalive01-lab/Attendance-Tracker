@@ -18,19 +18,19 @@ export { openTimetable, openPrevious };
 export const initSheets = initSheetCore;
 
 export function openMenu() {
-  const item = (act, ic, t, sub) => `<button type="button" class="list-btn" data-sact="${act}"><span class="lead">${icon(ic, { size: 22 })}</span><span><strong>${t}</strong><small>${sub}</small></span><span class="chev">${icon('chevron-right', { size: 18 })}</span></button>`;
+  const item = (act, ic, t, sub) => `<button type="button" class="list-btn" data-sact="${act}"><span class="lead">${/^[a-z-]+$/.test(ic) ? icon(ic, { size: 22 }) : ic}</span><span><strong>${t}</strong><small>${sub}</small></span><span class="chev">${icon('chevron-right', { size: 18 })}</span></button>`;
   showSheet({
     title: 'Menu',
-    html: idLine() + item('prof', 'info', 'Profile and privacy', 'Name, roll number and passcode lock')
-      + item('tt', 'calendar', 'Timetable', 'Scan, review, or type your weekly timetable')
-      + item('exams', 'zap', 'Exams', 'IA, lab internals and end sems, with countdowns')
-      + item('cal', 'grid', 'Calendar', 'Month view coloured by attended and missed days')
-      + item('plan', 'zap', 'Plan a day off', 'See which subjects can afford a skipped day')
-      + item('prev', 'history', 'Add previous attendance', 'Opening totals or bulk-mark a date range')
-      + item('set', 'settings', 'Settings', 'Target percentage, semester dates, subjects')
-      + item('wid', 'grid', 'Home Screen widget', 'Show next classes and attendance on your Home or lock screen')
-      + item('bak', 'save', 'Backup and restore', 'Export or import a JSON file')
-      + item('about', 'info', 'About and assumptions', 'How numbers are calculated'),
+    html: idLine() + item('prof', '🪪', 'Profile and privacy', 'Name, roll number and passcode lock')
+      + item('tt', '🗓️', 'Timetable', 'Scan, review, or type your weekly timetable')
+      + item('exams', '📝', 'Exams', 'IA, lab internals and end sems, with countdowns')
+      + item('cal', '📆', 'Calendar', 'Month view coloured by attended and missed days')
+      + item('plan', '🏖️', 'Plan a day off', 'See which subjects can afford a skipped day')
+      + item('prev', '⏪', 'Add previous attendance', 'Opening totals or bulk-mark a date range')
+      + item('set', '⚙️', 'Settings', 'Target percentage, semester dates, subjects')
+      + item('wid', '🧩', 'Home Screen widget', 'Show next classes and attendance on your Home or lock screen')
+      + item('bak', '💾', 'Backup and restore', 'Export or import a JSON file')
+      + item('about', 'ℹ️', 'About and assumptions', 'How numbers are calculated'),
     acts: { exams: () => openExams(openMenu), prof: () => openProfile(openMenu), wid: () => openWidget(openMenu), cal: () => openCalendar(null, openMenu), plan: () => openPlanner(null, openMenu), tt: () => openTimetable(openMenu), prev: () => openPrevious(openMenu), set: () => openSettings(), bak: () => openBackup(), about: () => openAbout() },
   });
 }
@@ -57,8 +57,10 @@ export function openSettings(errors = []) {
       ${s.subjects.length > 1 ? `<div class="grid2" style="margin-top:8px;align-items:end"><div class="field" style="margin:0"><label for="mg-${x.id}">Merge into</label><select id="mg-${x.id}"><option value="">Choose…</option>${s.subjects.filter((o) => o.id !== x.id).map((o) => `<option value="${o.id}">${esc(o.name)}</option>`).join('')}</select></div>
       <button type="button" data-sact="merge" data-id="${x.id}" aria-label="Merge ${esc(x.name)} into the chosen subject">Merge</button></div>` : ''}</div>`).join('') : '<p class="hint">None yet.</p>'}
       ${s.subjects.length > 1 ? '<p class="hint">Merging moves the timetable slots, marks and opening balance of a subject into another subject, so they share one percentage. Labs stay labs. Use it when your college counts a lab or tutorial under its course.</p>' : ''}</div>
-    <div class="card"><h3>Look</h3><p class="hint" style="margin-top:0">Auto follows your phone: Cream in light mode, Night in dark mode.</p>
-      ${[['auto', 'Auto'], ['cream', 'Cream, light'], ['night', 'Night, dark page with bright stickers'], ['ink', 'Ink, all dark']].map(([v, t]) => `<label style="display:flex;gap:10px;align-items:center;min-height:48px;font-weight:700;font-size:1rem;margin:0"><input type="radio" name="theme" value="${v}" style="width:24px;min-height:24px" data-sin="theme" ${(window.attendanceTheme?.get() || 'auto') === v ? 'checked' : ''}>${t}</label>`).join('')}</div>
+    <div class="card"><h3>Look</h3><p class="hint" style="margin-top:0">Auto follows your phone: Cream in light mode, Ink in dark mode.</p>
+      ${[['auto', 'Auto'], ['cream', 'Cream, light'], ['night', 'Night, dark page with cream cards'], ['ink', 'Ink, all dark']].map(([v, t]) => `<label style="display:flex;gap:10px;align-items:center;min-height:48px;font-weight:700;font-size:1rem;margin:0"><input type="radio" name="theme" value="${v}" style="width:24px;min-height:24px" data-sin="theme" ${(window.attendanceTheme?.get() || 'auto') === v ? 'checked' : ''}>${t}</label>`).join('')}</div>
+    <div class="card"><h3>Backdrop (dark looks)</h3>
+      ${[['dots', 'Dots'], ['graph', 'Graph paper'], ['teal', 'Deep teal'], ['wine', 'Wine'], ['black', 'Plain black'], ['navy', 'Navy']].map(([v, t]) => `<label style="display:flex;gap:10px;align-items:center;min-height:48px;font-weight:700;font-size:1rem;margin:0"><input type="radio" name="bgpick" value="${v}" style="width:24px;min-height:24px" data-sin="bgpick" ${(window.attendanceTheme?.getBg() || 'dots') === v ? 'checked' : ''}>${t}</label>`).join('')}</div>
     <div class="card"><h3>New semester</h3><p class="hint" style="margin-top:0">Downloads a backup of this semester first, then clears the timetable, subjects, marks and exams so you can set up the next one. Your target percentage, exam eligibility and name stay.</p>
       <button type="button" class="primary" data-sact="newsem">Start a new semester</button></div>
     <div class="card"><h3>Reset</h3><p class="hint">Erases the timetable, subjects, opening balances and all logged attendance. Your name, roll number and passcode are removed too, and cannot be undone.</p>
@@ -117,7 +119,7 @@ export function openSettings(errors = []) {
         openSettings();
       },
     },
-    inputs: { theme: (el) => window.attendanceTheme?.set(el.value), thr: (el) => ctx.store.commit(`Target set to ${el.value}%`, (d) => { d.settings.threshold = Number(el.value); }) },
+    inputs: { theme: (el) => window.attendanceTheme?.set(el.value), bgpick: (el) => window.attendanceTheme?.setBg(el.value), thr: (el) => ctx.store.commit(`Target set to ${el.value}%`, (d) => { d.settings.threshold = Number(el.value); }) },
   });
 }
 

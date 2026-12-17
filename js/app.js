@@ -13,6 +13,7 @@ import { batteryHTML, sweepBattery } from './dial.js';
 import { openExams, importExamList } from './exams.js';
 import { renderScheduleTab, scheduleActions } from './calendar-export.js';
 import { haptic } from './haptics.js';
+import { attachSlide } from './slide.js';
 import { showSheet } from './sheet-core.js';
 import { openPlanner } from './planner.js';
 import { createVault } from './vault.js';
@@ -375,19 +376,18 @@ document.addEventListener('change', (e) => {
 });
 $('#menuBtn').addEventListener('click', () => openMenu());
 
-// swipe on the day strip changes day (panels themselves scroll sideways natively)
-let sx = null, sy = null;
-document.addEventListener('touchstart', (e) => {
-  const strip = e.target.closest('[data-swipe="day"]');
-  if (!strip) { sx = null; return; }
-  sx = e.touches[0].clientX; sy = e.touches[0].clientY;
-}, { passive: true });
-document.addEventListener('touchend', (e) => {
-  if (sx === null) return;
-  const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
-  sx = null;
-  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) setDate(addDays(ctx.ui.date, dx < 0 ? 1 : -1));
-}, { passive: true });
+// Slide a finger along a row and feel a tick at each button; lifting picks the one you are on.
+attachSlide($('.tabs'), '.tab', { onEnter: (_, i) => goTo(i) });
+attachSlide(panels[1], '.wd', { groupSel: '.week', onCommit: (el) => el.click() });
+attachSlide(panels[1], '.seg button', { groupSel: '.seg', onCommit: (el) => el.click() });
+// a tick as the exam row settles on each card
+let railIdx = -1;
+panels[0].addEventListener('scroll', (e) => {
+  const rail = e.target;
+  if (!rail.classList?.contains('rail')) return;
+  const i = Math.round(rail.scrollLeft / ((rail.firstElementChild?.offsetWidth || 168) + 14));
+  if (i !== railIdx) { railIdx = i; haptic('tap'); }
+}, true);
 
 // a long, mostly sideways flick on empty page area moves to the next or previous tab
 let tx = null, ty = null;
@@ -402,7 +402,7 @@ document.addEventListener('touchend', (e) => {
   const dx = e.changedTouches[0].clientX - tx, dy = e.changedTouches[0].clientY - ty;
   tx = null;
   const to = current + (dx < 0 ? 1 : -1);
-  if (Math.abs(dx) > 90 && Math.abs(dx) > Math.abs(dy) * 2.5 && to >= 0 && to < panels.length) goTo(to);
+  if (Math.abs(dx) > 90 && Math.abs(dx) > Math.abs(dy) * 2.5 && to >= 0 && to < panels.length) { haptic('tap'); goTo(to); }
 }, { passive: true });
 
 // ---------- study to-do ----------

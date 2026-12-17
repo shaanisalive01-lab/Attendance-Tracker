@@ -23,7 +23,7 @@ function summary(s) {
 }
 
 const nowHHMM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
-const row = (act, ic, title, sub) => `<button type="button" class="list-btn" data-act="${act}"><span class="lead">${icon(ic, { size: 22 })}</span><span><strong>${title}</strong><small>${sub}</small></span><span class="chev">${icon('chevron-right', { size: 18 })}</span></button>`;
+const row = (act, ic, title, sub) => `<button type="button" class="list-btn" data-act="${act}"><span class="lead">${ic}</span><span><strong>${title}</strong><small>${sub}</small></span><span class="chev">${icon('chevron-right', { size: 18 })}</span></button>`;
 
 function examsSection(s) {
   const today = todayISO(), ups = upcomingExams(s, today, nowHHMM());
@@ -60,9 +60,9 @@ export function renderScheduleTab(s) {
       <button type="button" class="wide" style="margin:var(--s3) 0 0" data-act="cal-export" ${sum.ready ? '' : 'disabled'}>${icon('calendar', { size: 18 })}Add to Apple Calendar</button>
       <p class="hint">Opening the file on your iPhone offers Add to Calendar. Adding it again updates the same events.</p></div></section>
     <section class="hsec"><h2 class="htitle">More</h2>
-      ${row('open-cal', 'grid', 'Attendance calendar', 'Month view coloured by attended and missed days')}
-      ${row('open-planner', 'zap', 'Plan a day off', 'See which subjects can afford a skipped day')}
-      ${row('open-previous', 'history', 'Add previous attendance', 'Opening totals or bulk-mark a date range')}</section>`;
+      ${row('open-cal', '📆', 'Attendance calendar', 'Month view coloured by attended and missed days')}
+      ${row('open-planner', '🏖️', 'Plan a day off', 'See which subjects can afford a skipped day')}
+      ${row('open-previous', '⏪', 'Add previous attendance', 'Opening totals or bulk-mark a date range')}</section>`;
 }
 
 export const scheduleActions = {
