@@ -166,3 +166,5 @@ The **Schedule** tab has **Add to Apple Calendar**. It builds an `.ics` file fro
 ## Look
 
 Sticker style: thick outlines, hard shadows, loud flat colour. Orange, electric blue, mint, coral and butter on a pale-blue page in light mode and an ink-navy page in dark mode. Home shows an **attendance battery** of ten cells that fills to full and drains to your real number each time the app opens (tap it to replay). Subjects are sticker cards with an emoji that shows how each one is doing.
+
+The look follows your phone by default: **Cream** in light mode and **Night** in dark mode (dark page, bright cream and colour stickers, electric-blue offset shadows). Menu > Settings > Look lets you pin Cream, Night, or **Ink** (all dark).
