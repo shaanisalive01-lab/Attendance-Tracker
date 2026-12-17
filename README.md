@@ -154,3 +154,7 @@ You asked for one agent per role. I did the roles in sequence myself (architectu
 - **Your data** (marks, timetable, subjects) lives only on the phone. That is why a laptop-made change to it used to need a backup file.
 - **Exam dates** no longer need a file. Put an exam list (same format as Menu > Exams > Import) at `data/exams.json`, add a `"version"` number to it, and push. Each phone imports it once the next time the app opens. Bump `version` to send an update. Exam dates are public information, but the repo is public, so leave personal details out of that file.
 - **Haptics**: Android vibrates. On iPhone (iOS 17.4 and later) a small tap is played through a hidden switch control when you press a button. Tap the gauge to replay its sweep with taps.
+
+## Apple Calendar
+
+The **Schedule** tab has **Add to Apple Calendar**. It builds an `.ics` file from your timetable (one weekly repeating event per class until the semester end, skipping holidays and "no class" days, with one-off and swapped classes handled) and your exams (all-day when no time is set), with optional reminders. On an iPhone, open the file and choose Add to Calendar. Adding it again updates the same events because each has a stable id. The same tab opens the timetable reader (photo, PDF or paste), the exams list and the attendance calendar.

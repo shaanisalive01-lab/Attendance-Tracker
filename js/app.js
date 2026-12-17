@@ -11,6 +11,7 @@ import { openSwap } from './swap.js';
 import { renderHome, examName } from './home.js';
 import { dialHTML, miniDialHTML, sweepDial } from './dial.js';
 import { openExams, importExamList } from './exams.js';
+import { renderScheduleTab, scheduleActions } from './calendar-export.js';
 import { haptic } from './haptics.js';
 import { showSheet } from './sheet-core.js';
 import { openPlanner } from './planner.js';
@@ -19,11 +20,11 @@ import { initLock, lockNow } from './lock.js';
 import { initProfileSheet } from './profile-sheet.js';
 
 const $ = (s) => document.querySelector(s);
-const panels = [$('#panel-home'), $('#panel-today'), $('#panel-stats')];
+const panels = [$('#panel-home'), $('#panel-today'), $('#panel-cal'), $('#panel-stats')];
 const tabs = [...document.querySelectorAll('.tab')];
 let current = 0;
 // Deep links use ?open=today (Home Screen widget, Shortcuts). Plain launches, and old ?view= links, open on Home.
-const VIEWS = { home: 0, exams: 0, today: 1, schedule: 1, attendance: 1, stats: 2, subjects: 2 };
+const VIEWS = { home: 0, today: 1, attendance: 1, schedule: 2, calendar: 2, exams: 2, stats: 3, subjects: 3 };
 
 ctx.store = createStore();
 const store = ctx.store;
@@ -209,13 +210,13 @@ function renderStats() {
   const thr = s.settings.threshold;
   const head = backupBanner() + `<p class="target-note"><span>Line at ${thr}% is your own target, not an official VTU rule</span><button type="button" class="textbtn" data-act="open-settings">Change</button></p>`;
   if (!s.subjects.length) {
-    panels[2].innerHTML = head + emptyCard('chart', 'No subjects yet', 'Subjects appear when you add a timetable, or add them with previous attendance.',
+    panels[3].innerHTML = head + emptyCard('chart', 'No subjects yet', 'Subjects appear when you add a timetable, or add them with previous attendance.',
       '<button class="primary" type="button" data-act="open-timetable">Set up timetable</button><button type="button" data-act="open-previous">Add previous attendance</button>');
     return;
   }
   // lowest first, so what needs attention is at the top; subjects with nothing counted go last
   const rank = (sub) => percent(stats[sub.id].attended, stats[sub.id].held) ?? Infinity;
-  panels[2].innerHTML = head + '<ul class="tiles">' + [...s.subjects].sort((a, b) => rank(a) - rank(b)).map((sub) => {
+  panels[3].innerHTML = head + '<ul class="tiles">' + [...s.subjects].sort((a, b) => rank(a) - rank(b)).map((sub) => {
     const x = stats[sub.id];
     const p = percent(x.attended, x.held);
     const st = statusOf(x.attended, x.held, thr);
@@ -244,7 +245,7 @@ function renderMini() {
     ${np.kind !== 'next' && i.status === null ? mark('A', 'check', 'Mark attended') + mark('M', 'x', 'Mark missed') : ''}`;
 }
 
-const TITLES = ['Home', 'Today', 'Subjects'];
+const TITLES = ['Home', 'Today', 'Schedule', 'Subjects'];
 function liveSubtitle() {
   if (ctx.ui.date !== todayISO()) return formatLong(ctx.ui.date);
   const list = dayInstances().filter(isLiveClass);
@@ -259,14 +260,12 @@ function liveSubtitle() {
 function paintChrome() {
   $('#topTitle').textContent = TITLES[current];
   $('#barTitle').textContent = TITLES[current];
-  $('#topSub').textContent = current === 2 ? `${store.state.subjects.length} subject${store.state.subjects.length === 1 ? '' : 's'}` : current === 0 ? formatLong(todayISO()) : liveSubtitle();
+  $('#topSub').textContent = current === 3 ? `${store.state.subjects.length} subject${store.state.subjects.length === 1 ? '' : 's'}` : current === 0 ? formatLong(todayISO()) : current === 2 ? 'Timetable, exams and calendar' : liveSubtitle();
 }
 function render() {
   const active = document.activeElement?.dataset?.fk;
-  panels[0].innerHTML = renderHome(); renderToday(); renderStats();
+  panels[0].innerHTML = renderHome(); renderToday(); panels[2].innerHTML = renderScheduleTab(store.state); renderStats();
   paintChrome(); renderMini();
-  $('#undoBtn').disabled = !store.canUndo();
-  $('#undoBtn').setAttribute('aria-label', store.canUndo() ? `Undo: ${store.undoLabel()}` : 'Undo last change');
   if (active) document.querySelector(`[data-fk="${CSS.escape(active)}"]`)?.focus({ preventScroll: true });
 }
 ctx.render = render;
@@ -321,6 +320,7 @@ const actions = {
       else d.logs[logKey(date, slot)] = { sid: inst.subjectId, st };
     });
   },
+  ...scheduleActions,
   'sub-open': (el) => openSubjectSheet(el.dataset.sid),
   'goto-today': () => { ctx.ui.date = todayISO(); render(); goTo(1); },
   'mini-mark': (el) => {
@@ -373,7 +373,6 @@ addEventListener('scroll', () => document.querySelector('.bar').classList.toggle
 document.addEventListener('change', (e) => {
   if (e.target.dataset.chg === 'day-pick' && isISODate(e.target.value)) setDate(e.target.value);
 });
-$('#undoBtn').addEventListener('click', () => store.undo());
 $('#menuBtn').addEventListener('click', () => openMenu());
 
 // swipe on the day strip changes day (panels themselves scroll sideways natively)
@@ -468,7 +467,6 @@ function wipeEverything() {
   location.reload();
 }
 initLock(ctx.vault, { wipeAll: wipeEverything, unlocked: () => { render(); syncExamFeed(); if (current === 0) requestAnimationFrame(bootDial); }, changed: () => {} });
-$('#undoBtn').innerHTML = icon('undo', { size: 22 });
 $('#menuBtn').innerHTML = icon('menu', { size: 22 });
 document.querySelectorAll('[data-ic]').forEach((el) => { el.innerHTML = icon(el.dataset.ic, { size: 22 }); });
 if (store.loadNotice) { const n = $('#notice'); n.textContent = store.loadNotice; n.hidden = false; }

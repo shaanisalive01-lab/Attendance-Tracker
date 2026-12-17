@@ -86,7 +86,7 @@ label { display: block; font-weight: 500; font-size: .8125rem; margin: 0 0 var(-
 .panel { padding: var(--s1) calc(env(safe-area-inset-right) + 20px) calc(env(safe-area-inset-bottom) + 104px) calc(env(safe-area-inset-left) + 20px); animation: panel-in 180ms var(--ease-out); }
 @keyframes panel-in { from { opacity: 0; } }
 .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: var(--glass); -webkit-backdrop-filter: saturate(180%) blur(18px); backdrop-filter: saturate(180%) blur(18px);
-  display: grid; grid-template-columns: repeat(3, 1fr); padding: var(--s1) calc(env(safe-area-inset-right) + 8px) calc(env(safe-area-inset-bottom) + 2px) calc(env(safe-area-inset-left) + 8px); border-top: 1px solid var(--line); }
+  display: grid; grid-template-columns: repeat(4, 1fr); padding: var(--s1) calc(env(safe-area-inset-right) + 8px) calc(env(safe-area-inset-bottom) + 2px) calc(env(safe-area-inset-left) + 8px); border-top: 1px solid var(--line); }
 .tab { flex-direction: column; gap: 2px; background: transparent; color: var(--muted); font-size: .6875rem; min-height: 52px; padding: var(--s1); }
 .tab .pill { display: grid; place-items: center; height: 24px; }
 .tab[aria-selected="true"] { color: var(--accent); }
@@ -254,6 +254,8 @@ svg.mini { flex: none; width: 56px; height: 34px; overflow: visible; }
 .addrow { display: grid; grid-template-columns: 1fr 48px; gap: var(--s2); margin-top: var(--s3); }
 .addrow button { padding: 0; }
 .lead-in { margin: 0 0 var(--s2); }
+
+.cal-card { padding: var(--s4); border-radius: var(--r-lg); background: var(--surface); }
 
 /* ---------- cards, banners, empty states ---------- */
 .card { background: var(--surface); border-radius: var(--r-lg); padding: var(--s4); margin-bottom: var(--s3); }
