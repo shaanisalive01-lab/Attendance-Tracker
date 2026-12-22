@@ -1,7 +1,7 @@
 {
-  "name": "Margin",
-  "short_name": "Margin",
-  "description": "Know how much you can miss. Attendance, timetable and exams, kept on your phone.",
+  "name": "Quorum",
+  "short_name": "Quorum",
+  "description": "Know where you stand. Attendance, timetable and exams, kept on your phone.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

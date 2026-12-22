@@ -11,7 +11,7 @@ import { openProfile, idLine } from './profile-sheet.js';
 import { hasProfile } from './profile.js';
 import { openProofList } from './proof-sheet.js';
 import { openAccount } from './cloud-sheet.js';
-import { computeStats, upcomingCounts, instancesBetween, makeBackup, validateBackup, THRESHOLDS, findSubject, mergeSubjects, newSemesterState } from './model.js';
+import { computeStats, upcomingCounts, instancesBetween, makeBackup, validateBackup, THRESHOLDS, findSubject, mergeSubjects, newSemesterState, targetFor, PALETTE, colorFor } from './model.js';
 import { percent, skipAllowance, recovery, statusOf, projectMiss, projectAttend, projectSemesterEnd, semesterSkipBudget } from './calc.js';
 import { icon } from './icons.js';
 import { formatLong, fmtTime, isISODate, todayISO } from './dates.js';
@@ -30,12 +30,13 @@ export function openMenu() {
       + item('exams', '📝', 'Exams', 'IA, lab internals and end sems, with countdowns')
       + item('cal', '📆', 'Calendar', 'Month view coloured by attended and missed days')
       + item('plan', '🏖️', 'Plan a day off', 'See which subjects can afford a skipped day')
+      + item('grades', '🎓', 'Grades', 'SGPA and CGPA from your marks')
       + item('prev', '⏪', 'Add previous attendance', 'Opening totals or bulk-mark a date range')
       + item('set', '⚙️', 'Settings', 'Target percentage, semester dates, subjects')
       + item('wid', '🧩', 'Home Screen widget', 'Show next classes and attendance on your Home or lock screen')
       + item('bak', '💾', 'Backup and restore', 'Export or import a JSON file')
       + item('about', 'ℹ️', 'About and assumptions', 'How numbers are calculated'),
-    acts: { acct: () => openAccount(openMenu), proofs: () => openProofList(openMenu), exams: () => openExams(openMenu), prof: () => openProfile(openMenu), wid: () => openWidget(openMenu), cal: () => openCalendar(null, openMenu), plan: () => openPlanner(null, openMenu), tt: () => openTimetable(openMenu), prev: () => openPrevious(openMenu), set: () => openSettings(), bak: () => openBackup(), about: () => openAbout() },
+    acts: { grades: () => import('./grades-sheet.js').then((m) => m.openGrades(openMenu)), acct: () => openAccount(openMenu), proofs: () => openProofList(openMenu), exams: () => openExams(openMenu), prof: () => openProfile(openMenu), wid: () => openWidget(openMenu), cal: () => openCalendar(null, openMenu), plan: () => openPlanner(null, openMenu), tt: () => openTimetable(openMenu), prev: () => openPrevious(openMenu), set: () => openSettings(), bak: () => openBackup(), about: () => openAbout() },
   });
 }
 
@@ -58,6 +59,9 @@ export function openSettings(errors = []) {
     <div class="card"><h3>Subjects</h3>${s.subjects.length ? s.subjects.map((x) => `<div class="field"><label for="n-${x.id}">Name</label>
       <input id="n-${x.id}" value="${esc(x.name)}"><div class="actions"><button type="button" data-sact="rename" data-id="${x.id}">Rename</button>
       <button type="button" class="danger" data-sact="delsub" data-id="${x.id}" aria-label="Delete ${esc(x.name)} and all its attendance">Delete</button></div>
+      <div class="grid2" style="margin-top:8px;align-items:end"><div class="field" style="margin:0"><label for="tg-${x.id}">Own target %</label><input id="tg-${x.id}" inputmode="numeric" value="${s.targets?.[x.id] ?? ''}" placeholder="Default ${s.settings.threshold}"></div>
+        <button type="button" data-sact="settarget" data-id="${x.id}" aria-label="Save target for ${esc(x.name)}">Save target</button></div>
+      <div class="swatches" role="radiogroup" aria-label="Colour for ${esc(x.name)}">${PALETTE.map((c) => `<label class="swpick" title="${c}"><input type="radio" name="col-${x.id}" value="${c}" data-sin="color:${x.id}" ${colorFor(s, x.id) === c ? 'checked' : ''}><span style="background:var(--pal-${c})"></span></label>`).join('')}</div>
       ${s.subjects.length > 1 ? `<div class="grid2" style="margin-top:8px;align-items:end"><div class="field" style="margin:0"><label for="mg-${x.id}">Merge into</label><select id="mg-${x.id}"><option value="">Choose…</option>${s.subjects.filter((o) => o.id !== x.id).map((o) => `<option value="${o.id}">${esc(o.name)}</option>`).join('')}</select></div>
       <button type="button" data-sact="merge" data-id="${x.id}" aria-label="Merge ${esc(x.name)} into the chosen subject">Merge</button></div>` : ''}</div>`).join('') : '<p class="hint">None yet.</p>'}
       ${s.subjects.length > 1 ? '<p class="hint">Merging moves the timetable slots, marks and opening balance of a subject into another subject, so they share one percentage. Labs stay labs. Use it when your college counts a lab or tutorial under its course.</p>' : ''}</div>
@@ -80,6 +84,12 @@ export function openSettings(errors = []) {
         const a = document.getElementById('ss').value, b = document.getElementById('se').value;
         if (!isISODate(a) || !isISODate(b) || a > b) return openSettings(['Enter valid semester dates with the start on or before the end.']), focusErrors();
         ctx.store.commit('Semester dates saved', (d) => { d.settings.semStart = a; d.settings.semEnd = b; });
+        openSettings();
+      },
+      settarget: (el) => {
+        const v = document.getElementById(`tg-${el.dataset.id}`).value.trim();
+        if (v !== '' && !(/^\d{1,3}$/.test(v) && Number(v) >= 1 && Number(v) <= 100)) return openSettings(['Enter a whole number from 1 to 100, or leave it empty to use the default.']), focusErrors();
+        ctx.store.commit(v === '' ? 'Target reset to the default' : `Target set to ${v}%`, (d) => { d.targets = d.targets || {}; if (v === '') delete d.targets[el.dataset.id]; else d.targets[el.dataset.id] = Number(v); });
         openSettings();
       },
       rename: (el) => {
@@ -123,7 +133,7 @@ export function openSettings(errors = []) {
         openSettings();
       },
     },
-    inputs: { theme: (el) => window.attendanceTheme?.set(el.value), bgpick: (el) => window.attendanceTheme?.setBg(el.value), thr: (el) => ctx.store.commit(`Target set to ${el.value}%`, (d) => { d.settings.threshold = Number(el.value); }) },
+    inputs: { color: (el) => ctx.store.commit('Subject colour changed', (d) => { const sub = d.subjects.find((x) => x.id === el.dataset.sin.split(':')[1]); if (sub) sub.color = el.value; }), theme: (el) => window.attendanceTheme?.set(el.value), bgpick: (el) => window.attendanceTheme?.setBg(el.value), thr: (el) => ctx.store.commit(`Target set to ${el.value}%`, (d) => { d.settings.threshold = Number(el.value); }) },
   });
 }
 
@@ -225,7 +235,7 @@ export function openBunk(sid) {
   const s = ctx.store.state;
   const x = computeStats(s)[sid];
   if (!x) return;
-  const thr = s.settings.threshold;
+  const thr = targetFor(s, sid);
   const rem = upcomingCounts(s, todayISO())[sid] || 0;
   const p = percent(x.attended, x.held), st = statusOf(x.attended, x.held, thr);
   const skip = skipAllowance(x.attended, x.held, thr), rec = recovery(x.attended, x.held, thr);
@@ -265,7 +275,7 @@ export function openSkip(date, slotId) {
   const s = ctx.store.state;
   const inst = instancesBetween(s, date, date).find((i) => i.slotId === slotId);
   if (!inst) return;
-  const x = computeStats(s)[inst.subjectId], thr = s.settings.threshold;
+  const x = computeStats(s)[inst.subjectId], thr = targetFor(s, inst.subjectId);
   const miss = projectMiss(x.attended, x.held, 1), att = projectAttend(x.attended, x.held, 1);
   const stAfter = statusOf(x.attended, x.held + 1, thr);
   const skip = skipAllowance(x.attended, x.held, thr);

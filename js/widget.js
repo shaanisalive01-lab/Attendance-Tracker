@@ -1,5 +1,5 @@
 // Builds the small JSON file the Scriptable widget reads. Pure function; no DOM.
-import { computeStats, instancesBetween } from './model.js';
+import { computeStats, instancesBetween, targetFor } from './model.js';
 import { percent, skipAllowance, recovery, statusOf } from './calc.js';
 import { addDays } from './dates.js';
 
@@ -20,7 +20,7 @@ export function widgetSummary(state, today, now = new Date(), appUrl = '') {
     appUrl,
     subjects: state.subjects.map((s) => {
       const x = stats[s.id];
-      return { name: s.name, attended: x.attended, held: x.held, pct: percent(x.attended, x.held), status: statusOf(x.attended, x.held, thr), skip: skipAllowance(x.attended, x.held, thr), recover: recovery(x.attended, x.held, thr) };
+      return { name: s.name, attended: x.attended, held: x.held, pct: percent(x.attended, x.held), status: statusOf(x.attended, x.held, targetFor(state, s.id)), skip: skipAllowance(x.attended, x.held, targetFor(state, s.id)), recover: recovery(x.attended, x.held, targetFor(state, s.id)) };
     }),
     classes: instancesBetween(state, today, addDays(today, WIDGET_DAYS - 1)).map((i) => ({
       date: i.date, start: i.start, end: i.end, subject: name[i.subjectId] ?? '', room: i.room, type: i.type, status: i.status,

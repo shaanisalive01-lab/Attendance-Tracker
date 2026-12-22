@@ -3,7 +3,7 @@ import { ctx, esc, fmtPct, STATUS_TEXT } from './ctx.js';
 import { createStore } from './store.js';
 import { addDays, formatLong, formatDay, fmtTime, todayISO, isISODate, weekday } from './dates.js';
 import { icon } from './icons.js';
-import { normalizePlan, MAX_TASKS, newId, computeStats, instancesBetween, upcomingCounts, logKey, trendSeries, crossingForecast, canRelocate, nowPlaying, timeState, minutesBetween, inWords, hideReplaced, undoChange, unmarkedOver } from './model.js';
+import { normalizePlan, MAX_TASKS, newId, computeStats, instancesBetween, upcomingCounts, logKey, trendSeries, crossingForecast, canRelocate, nowPlaying, targetFor, colorFor, timeState, minutesBetween, inWords, hideReplaced, undoChange, unmarkedOver } from './model.js';
 import { percent, skipAllowance, recovery, statusOf, meets } from './calc.js';
 import { initSheets, openMenu, openBunk, openSkip, openTimetable, openSettings, openBackup } from './sheets.js';
 import { openExtra } from './extras.js';
@@ -84,6 +84,7 @@ function originChip(i) {
   if (o.kind === 'replace') return `<span class="chip moved">Instead of ${esc(subjectName(o.withSid))}</span>`;
   return `<span class="chip moved">Moved from ${was}</span>`;
 }
+const dot = (sid) => `<span class="sdot" style="--c:var(--pal-${colorFor(store.state, sid)})" aria-hidden="true"></span>`;
 const artTile = (i, cls = '') => { const [t, ap] = fmtTime(i.start).split(' '); return `<div class="art ${cls}"><b>${t}</b><small>${ap || ''}</small></div>`; };
 const freeRow = (i) => `<div class="row song free">${artTile(i, 'ghost')}<div class="grow head"><span>Free · ${esc(i.label)}</span>
   <button type="button" class="textbtn" data-act="fill-free" data-date="${i.date}" data-start="${i.start}" data-end="${i.end}" aria-label="Add a class in the free period ${fmtTime(i.start)} to ${fmtTime(i.end)}">${icon('plus', { size: 16 })}Add class</button></div></div>`;
@@ -123,7 +124,7 @@ const nowHHMM = () => { const d = new Date(); return `${String(d.getHours()).pad
 const isLiveClass = (i) => !i.free && i.status !== 'C' && i.status !== 'H';
 
 function classRow(i, ctxInfo) {
-  const { stats, thr, now, today, isNext } = ctxInfo;
+  const { stats, now, today, isNext } = ctxInfo;
   if (i.free) return freeRow(i);
   const st = stats[i.subjectId];
   const name = subjectName(i.subjectId);
@@ -134,7 +135,7 @@ function classRow(i, ctxInfo) {
     : !i.status && live && isNext ? `<span class="chip">Next · ${inWords(minutesBetween(now, i.start))}</span>` : '';
   const kind = i.type === 'lab' ? '<span>Lab</span>' : i.type === 'tutorial' ? '<span>Tutorial</span>' : '';
   const room = i.room ? `<span>${icon('pin', { size: 14 })}${esc(i.room)}</span>` : '';
-  const head = (right) => `<div class="head"><div class="grow"><div class="subj">${esc(name)}</div><div class="meta"><span>${when}</span>${kind}${room}${tag}${i.extra ? originChip(i) : ''}</div></div>${right}</div>`;
+  const head = (right) => `<div class="head"><div class="grow"><div class="subj">${dot(i.subjectId)}${esc(name)}</div><div class="meta"><span>${when}</span>${kind}${room}${tag}${i.extra ? originChip(i) : ''}</div></div>${right}</div>`;
   const row = (cls, inner, aria) => `<div class="row song s-${i.status ?? 'N'} ${cls} ${state === 'now' && live ? 'now' : ''}" role="group" aria-label="${esc(name)}, ${aria}">${artTile(i)}<div class="grow">${inner}</div></div>`;
   if (i.status === 'R') {
     const asOf = store.state.opening[i.subjectId]?.asOf;
@@ -148,7 +149,7 @@ function classRow(i, ctxInfo) {
   const skip = !i.status && state !== 'over' ? `<button type="button" class="textbtn" data-act="skip" data-date="${i.date}" data-slot="${esc(i.slotId)}" aria-label="Can I skip ${esc(name)} at ${fmtTime(i.start)}?">Can I skip?</button>` : '';
   const edit = i.extra && i.origin ? undoChangeBtn(i) : i.extra ? `<button type="button" class="textbtn" data-act="del-extra" data-id="${esc(i.slotId)}" aria-label="Delete extra class ${esc(name)}">Delete</button>` : '';
   const marks = i.status === 'H' ? '<div class="meta">Holiday, so nothing to mark</div>' : `<div class="seg four">${btn('A', 'Attended', '✅', 'Went')}${btn('M', 'Missed', '❌', 'Skipped')}${btn('C', 'No class', '😴', 'None')}${btn('N', 'Not yet', '⏳', 'Later')}</div>`;
-  return row('', `${head(`<span class="pc ${statusOf(st.attended, st.held, thr)}">${fmtPct(percent(st.attended, st.held))}</span>`)}${marks}
+  return row('', `${head(`<span class="pc ${statusOf(st.attended, st.held, targetFor(store.state, i.subjectId))}">${fmtPct(percent(st.attended, st.held))}</span>`)}${marks}
     <div class="tools"><span class="meta">${st.attended} of ${st.held} classes</span><span class="push"></span>${i.date <= today && i.status !== 'H' ? `<button type="button" class="textbtn" data-act="proof" data-slot="${esc(i.slotId)}" data-fk="pf:${i.slotId}" aria-label="Proof of attendance for ${esc(name)}">${hasProof(proofKey(i.date, i.slotId)) ? '📎 View proof' : '📸 Proof'}</button>` : ''}${skip}${swapBtn(i)}${edit}</div>`, `${fmtTime(i.start)} to ${fmtTime(i.end)}`);
 }
 
@@ -158,7 +159,7 @@ function renderToday() {
   let body = empty;
   if (!empty || store.state.extras.some((e) => e.date === d)) {
     const list = dayInstances();
-    const info = { stats: computeStats(store.state), thr: store.state.settings.threshold, now, today };
+    const info = { stats: computeStats(store.state), now, today };
     const isHoliday = store.state.holidays[d] !== undefined;
     const pending = unmarkedOver(list, today, now);
     const allBtn = pending.length > 1 ? `<button type="button" class="primary wide" data-act="all-present">${icon('check', { size: 18 })}Attended all ${pending.length}</button>` : '';
@@ -193,7 +194,7 @@ function forecastText(f, thr) {
 function openSubjectSheet(sid) {
   const s = store.state, sub = s.subjects.find((x) => x.id === sid);
   if (!sub) return;
-  const x = computeStats(s)[sid], today = todayISO(), thr = s.settings.threshold, elig = s.settings.eligibleAt;
+  const x = computeStats(s)[sid], today = todayISO(), thr = targetFor(s, sid), elig = s.settings.eligibleAt;
   const p = percent(x.attended, x.held), st = statusOf(x.attended, x.held, thr);
   const fc = forecastText(crossingForecast(s, sid, today, thr), thr);
   const eligible = elig && x.held ? `<p class="chip ${meets(x.attended, x.held, elig) ? 'green' : 'red'}">${meets(x.attended, x.held, elig) ? 'Eligible' : 'Not eligible'} at ${elig}%</p>` : '';
@@ -212,8 +213,7 @@ function renderStats() {
   const stats = computeStats(s);
   const today = todayISO();
   const up = upcomingCounts(s, today);
-  const thr = s.settings.threshold;
-  const head = backupBanner() + `<p class="target-note"><span>Line at ${thr}% is your own target, not an official VTU rule</span><button type="button" class="textbtn" data-act="open-settings">Change</button></p>`;
+  const head = backupBanner() + `<p class="target-note"><span>Default target ${s.settings.threshold}%, your own choice and not an official VTU rule. Set one per subject in Settings</span><button type="button" class="textbtn" data-act="open-settings">Change</button></p>`;
   if (!s.subjects.length) {
     panels[3].innerHTML = head + emptyCard('chart', 'No subjects yet', 'Subjects appear when you add a timetable, or add them with previous attendance.',
       '<button class="primary" type="button" data-act="open-timetable">Set up timetable</button><button type="button" data-act="open-previous">Add previous attendance</button>');
@@ -224,12 +224,13 @@ function renderStats() {
   panels[3].innerHTML = head + '<ul class="tiles">' + [...s.subjects].sort((a, b) => rank(a) - rank(b)).map((sub) => {
     const x = stats[sub.id];
     const p = percent(x.attended, x.held);
+    const thr = targetFor(s, sub.id);
     const st = statusOf(x.attended, x.held, thr);
     const skip = skipAllowance(x.attended, x.held, thr), rec = recovery(x.attended, x.held, thr);
     const unreachable = st === 'red' && crossingForecast(s, sub.id, today, thr)?.kind === 'unreachable';
     const hint = x.held === 0 ? 'Nothing counted yet' : unreachable ? `Can't reach ${thr}% this semester` : st === 'red' ? `Attend the next ${rec} in a row` : skip ? `Can miss ${skip}` : "Can't miss the next one";
     return `<li><button type="button" class="tile ${st}" data-act="sub-open" data-sid="${sub.id}" data-fk="sub:${sub.id}" aria-label="${esc(sub.name)}, ${fmtPct(p)}, ${hint}">
-        <span class="emo" aria-hidden="true">${p >= 90 ? '🔥' : st === 'green' ? '😎' : st === 'amber' ? '😬' : st === 'red' ? '💀' : '🫥'}</span><span class="pc ${st}">${fmtPct(p)}</span><span class="subj">${esc(sub.name)}</span><span class="meta">${hint}</span></button></li>`;
+        <span class="emo" aria-hidden="true">${p >= 90 ? '🔥' : st === 'green' ? '😎' : st === 'amber' ? '😬' : st === 'red' ? '💀' : '🫥'}</span><span class="pc ${st}">${fmtPct(p)}</span><span class="subj">${dot(sub.id)}${esc(sub.name)}</span><span class="meta">${hint}</span></button></li>`;
   }).join('') + '</ul>';
 }
 

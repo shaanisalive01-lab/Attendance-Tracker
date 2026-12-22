@@ -7,6 +7,8 @@ export const SCHEMA_VERSION = 1;
 // error instead of importing them and silently dropping the exams. Version 1 files still import.
 export const BACKUP_VERSION = 2;
 export const THRESHOLDS = [65, 75, 85];
+/** Colours a subject can be given in Settings. The names map to CSS colours. */
+export const PALETTE = ['orange', 'blue', 'mint', 'coral', 'butter', 'sky', 'lime', 'pink'];
 export const TYPES = ['theory', 'lab', 'tutorial'];
 export const FREE = 'free'; // a free period (LG, LIB, ...): has a time slot but no subject and is never counted
 export const APP_ID = 'attendance-tracker';
@@ -27,10 +29,20 @@ export const emptyState = () => ({
   holidays: {},  // { 'YYYY-MM-DD': 'label' } whole-day no-class
   extras: [],    // one-off classes: {id,date,subjectId,start,end,type,room}
   exams: [],     // {id,kind,series,title,code,subjectId,date,start,end,readiness(0-4)}
+  targets: {},   // own attendance target per subject: {subjectId: percent}; others use settings.threshold
+  grades: [],    // semesters for the grade calculator: [{id,name,rows:[{subject,credits,gp}]}]
   plans: {},     // study to-do per day: {'YYYY-MM-DD': {tasks:[{id,text,sid,mins,done}]}}
 });
 
 export const newId = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-3);
+/** The attendance target for one subject: its own if set, else the default. */
+export const targetFor = (state, sid) => state.targets?.[sid] ?? state.settings.threshold;
+/** The subject's chosen colour, else a stable one from its position in the list. */
+export function colorFor(state, sid) {
+  const i = state.subjects.findIndex((s) => s.id === sid);
+  const own = state.subjects[i]?.color;
+  return PALETTE.includes(own) ? own : PALETTE[Math.max(0, i) % PALETTE.length];
+}
 export const logKey = (date, slotId) => `${date}|${slotId}`;
 
 /** Deterministic slot ids so re-saving an unchanged timetable keeps existing logs attached. */
@@ -224,6 +236,19 @@ export function validateBackup(raw) {
     if (e.origin != null && (!isObj(e.origin) || !['move', 'swap', 'replace'].includes(e.origin.kind) || typeof e.origin.slotId !== 'string' || !TIME_RE.test(e.origin.start || ''))) errors.push(`${n}: bad origin.`);
   });
 
+  const targets = d.targets ?? {};
+  if (!isObj(targets)) errors.push('Subject targets must be an object.');
+  else for (const [sid, v] of Object.entries(targets)) if (ids.has(sid) && !(Number.isInteger(v) && v >= 1 && v <= 100)) errors.push(`Target for "${sid}" must be a whole number from 1 to 100.`);
+  const grades = d.grades ?? [];
+  if (!Array.isArray(grades) || grades.length > 20) errors.push('Grade semesters must be a list of at most 20.');
+  else grades.forEach((g, i) => {
+    const n = `Grade semester #${i + 1}`;
+    if (!isObj(g) || typeof g.id !== 'string' || typeof g.name !== 'string' || g.name.length > 40 || !Array.isArray(g.rows) || g.rows.length > 25) { errors.push(`${n} is malformed.`); return; }
+    g.rows.forEach((r, k) => {
+      if (!isObj(r) || typeof r.subject !== 'string' || r.subject.length > 60 || !(typeof r.credits === 'number' && r.credits > 0 && r.credits <= 30) || !(Number.isInteger(r.gp) && r.gp >= 0 && r.gp <= 10)) errors.push(`${n}, subject #${k + 1}: credits must be 0.5 to 30 and the grade point 0 to 10.`);
+    });
+  });
+
   const exams = d.exams ?? [];
   if (!Array.isArray(exams)) errors.push('Exams must be a list.');
   else exams.forEach((e, i) => { const r = checkExam(e, ids); if (r) errors.push(`Exam #${i + 1}: ${r}`); });
@@ -236,13 +261,15 @@ export function validateBackup(raw) {
   const state = {
     version: SCHEMA_VERSION,
     settings: { threshold: st.threshold, semStart: st.semStart, semEnd: st.semEnd, eligibleAt: st.eligibleAt ?? null, lastBackup: st.lastBackup ?? null, backupSnooze: st.backupSnooze ?? null },
-    subjects: d.subjects.map((s) => ({ id: s.id, name: s.name.trim() })),
+    subjects: d.subjects.map((s) => ({ id: s.id, name: s.name.trim(), ...(PALETTE.includes(s.color) ? { color: s.color } : {}) })),
     template: d.template.map((t) => (t.type === FREE ? { id: t.id, subjectId: '', day: t.day, start: t.start, end: t.end, type: FREE, room: '', label: t.label || 'Free' } : { id: t.id, subjectId: t.subjectId, day: t.day, start: t.start, end: t.end, type: t.type, room: t.room })),
     opening: Object.fromEntries(Object.entries(d.opening).map(([k, o]) => [k, { attended: o.attended, held: o.held, asOf: o.asOf || null }])),
     logs: Object.fromEntries(Object.entries(d.logs).map(([k, v]) => [k, { sid: v.sid, st: v.st }])),
     holidays: Object.fromEntries(Object.entries(hol).map(([k, v]) => [k, v])),
     extras: extras.map((e) => ({ id: e.id, date: e.date, subjectId: e.subjectId, start: e.start, end: e.end, type: e.type, room: e.room, ...(e.origin ? { origin: { kind: e.origin.kind, slotId: e.origin.slotId, start: e.origin.start, withSid: typeof e.origin.withSid === 'string' ? e.origin.withSid : '' } } : {}) })),
     exams: exams.map(cleanExam),
+    targets: Object.fromEntries(Object.entries(targets).filter(([sid]) => ids.has(sid))),
+    grades: grades.map((g) => ({ id: g.id, name: g.name.trim(), rows: g.rows.map((r) => ({ subject: r.subject.trim(), credits: r.credits, gp: r.gp })) })),
     plans: Object.fromEntries(Object.entries(plans).map(([k, v]) => [k, normalizePlan(v, ids)])),
   };
   return { ok: true, errors: [], state, profile };
@@ -278,7 +305,7 @@ export function trendSeries(state, sid) {
  *  - currently below: {kind:'recover', date, count} first date back at threshold if they attend every class,
  *    or {kind:'unreachable'}. Returns null when nothing is held yet.
  */
-export function crossingForecast(state, sid, today, threshold = state.settings.threshold) {
+export function crossingForecast(state, sid, today, threshold = targetFor(state, sid)) {
   const x = computeStats(state)[sid];
   if (!x || x.held === 0) return null;
   const upcoming = state.settings.semEnd
@@ -302,14 +329,14 @@ export function crossingForecast(state, sid, today, threshold = state.settings.t
 }
 
 /** What happens to each subject if the student skips every unmarked class on `date`. */
-export function skipDayPlan(state, date, threshold = state.settings.threshold) {
+export function skipDayPlan(state, date, threshold = null) {
   const stats = computeStats(state);
   const counts = new Map();
   for (const i of instancesBetween(state, date, date)) if (i.status === null) counts.set(i.subjectId, (counts.get(i.subjectId) || 0) + 1);
   const items = [...counts].map(([sid, k]) => {
     const x = stats[sid];
     const held = x.held + k;
-    return { subjectId: sid, name: x.name, k, before: x.held ? (x.attended * 100) / x.held : null, after: (x.attended * 100) / held, ok: x.attended * 100 >= threshold * held };
+    return { subjectId: sid, name: x.name, target: threshold ?? targetFor(state, sid), k, before: x.held ? (x.attended * 100) / x.held : null, after: (x.attended * 100) / held, ok: x.attended * 100 >= (threshold ?? targetFor(state, sid)) * held };
   });
   return { items, allOk: items.every((i) => i.ok), empty: items.length === 0 };
 }
@@ -392,7 +419,7 @@ export function overallStats(stats) {
 export function newSemesterState(state) {
   const fresh = emptyState();
   const { threshold, eligibleAt, lastBackup, backupSnooze } = state.settings;
-  return { ...fresh, version: state.version, settings: { ...fresh.settings, threshold, eligibleAt, lastBackup, backupSnooze } };
+  return { ...fresh, version: state.version, grades: state.grades || [], settings: { ...fresh.settings, threshold, eligibleAt, lastBackup, backupSnooze } };
 }
 
 /** Classes that have finished but have no mark yet. */

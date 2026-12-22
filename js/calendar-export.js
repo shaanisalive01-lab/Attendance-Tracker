@@ -61,6 +61,7 @@ export function renderScheduleTab(s) {
       <p class="hint">Opening the file on your iPhone offers Add to Calendar. Adding it again updates the same events.</p></div></section>
     <section class="hsec"><h2 class="htitle">More</h2>
       ${row('open-cal', '📆', 'Attendance calendar', 'Month view coloured by attended and missed days')}
+      ${row('open-grades', '🎓', 'Grades', 'SGPA and CGPA from your marks')}
       ${row('open-planner', '🏖️', 'Plan a day off', 'See which subjects can afford a skipped day')}
       ${row('open-previous', '⏪', 'Add previous attendance', 'Opening totals or bulk-mark a date range')}</section>`;
 }
@@ -69,6 +70,7 @@ export const scheduleActions = {
   'cal-export': () => openCalendarExport(),
   'open-cal': () => openCalendar(null),
   'open-planner': () => openPlanner(null),
+  'open-grades': () => import('./grades-sheet.js').then((m) => m.openGrades(null)),
   'read-exams': () => import('./exam-reader.js').then((m) => m.openExamReader(null)),
 };
 

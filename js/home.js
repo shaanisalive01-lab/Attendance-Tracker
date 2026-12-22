@@ -4,7 +4,7 @@
 import { ctx, esc, fmtPct } from './ctx.js';
 import { icon } from './icons.js';
 import { fmtTime, formatDay, todayISO } from './dates.js';
-import { upcomingExams, daysUntil, computeStats, overallStats, crossingForecast, minutesBetween, normalizePlan, studySuggestions, MAX_TASKS } from './model.js';
+import { upcomingExams, daysUntil, computeStats, overallStats, crossingForecast, targetFor, minutesBetween, normalizePlan, studySuggestions, MAX_TASKS } from './model.js';
 import { percent, statusOf, skipAllowance, recovery } from './calc.js';
 import { batteryHTML } from './dial.js';
 
@@ -76,12 +76,12 @@ function studySection(s, today, now) {
 }
 
 function fixSection(s, today) {
-  const stats = computeStats(s), thr = s.settings.threshold;
-  const risky = s.subjects.map((sub) => ({ sub, x: stats[sub.id] })).filter(({ x }) => x.held && statusOf(x.attended, x.held, thr) === 'red');
+  const stats = computeStats(s);
+  const risky = s.subjects.map((sub) => ({ sub, x: stats[sub.id], thr: targetFor(s, sub.id) })).filter(({ x, thr }) => x.held && statusOf(x.attended, x.held, thr) === 'red');
   if (!risky.length) return '';
-  return `<section class="hsec"><h2 class="htitle">Below ${thr}%</h2><ul class="hlist">${risky.map(({ sub, x }) => {
+  return `<section class="hsec"><h2 class="htitle">Below target</h2><ul class="hlist">${risky.map(({ sub, x, thr }) => {
     const f = crossingForecast(s, sub.id, today, thr);
-    const line = f?.kind === 'recover' ? `Attend every class: back at ${thr}% on ${formatDay(f.date)}` : f?.kind === 'unreachable' ? `Can't reach ${thr}% this semester. Talk to your class advisor` : '';
+    const line = f?.kind === 'recover' ? `Attend every class: back at ${thr}% on ${formatDay(f.date)}` : f?.kind === 'unreachable' ? `Can't reach ${thr}% this semester. Talk to your class advisor` : `Target ${thr}%`;
     return `<li><div class="grow"><div class="subj">${esc(sub.name)}</div><div class="meta">${esc(line)}</div></div><span class="pc red">${fmtPct(percent(x.attended, x.held))}</span></li>`;
   }).join('')}</ul></section>`;
 }
@@ -89,7 +89,7 @@ function fixSection(s, today) {
 function welcome(s) {
   if (s.template.length || s.subjects.length) return '';
   const step = (act, n, t, sub) => `<button type="button" class="list-btn" data-act="${act}"><span class="lead">${n}</span><span><strong>${t}</strong><small>${sub}</small></span><span class="chev" aria-hidden="true">›</span></button>`;
-  return `<section class="card welcome"><h2>Welcome to Margin</h2><p class="hint" style="margin:4px 0 14px">Three quick steps and it starts doing the maths for you.</p>
+  return `<section class="card welcome"><h2>Welcome to Quorum</h2><p class="hint" style="margin:4px 0 14px">Three quick steps and it starts doing the maths for you.</p>
     ${step('open-timetable', '1️⃣', 'Add your timetable', 'Photo, PDF, paste or type it in')}${step('open-previous', '2️⃣', 'Add your attendance so far', 'From your college report, or the totals')}${step('open-exams', '3️⃣', 'Add your exams', 'Read them from a photo, or add them by hand')}</section>`;
 }
 

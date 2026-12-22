@@ -1,6 +1,6 @@
-# Margin (PWA)
+# Quorum (PWA)
 
-*Know how much you can miss.* Share `join.html` with friends: it explains what Margin is and how to put it on a Home Screen. Everyone gets their own data on their own phone.
+*Know where you stand.* Share `join.html` with friends: it explains what Quorum is and how to put it on a Home Screen. Everyone gets their own data on their own phone.
 
 A personal attendance tracker for one student. Runs in Safari on iPhone and can be added to the Home Screen.
 Local-first: data lives in the browser's `localStorage`. Accounts are optional and off until a database is connected (see below). No connection to any college website, nothing scraped.
@@ -189,3 +189,9 @@ What is stored online: the email address, the app data (subjects, timetable, mar
 ## Attendance proofs
 
 On the Today tab, **Proof** under a class saves a photo, a note, the time and (only if ticked) the location. The record is sealed with a SHA-256 fingerprint, so later changes show. When signed in, the fingerprint is also sent to the database, which stamps its own time that the app cannot edit. **Share report** makes a page to send or show. This supports your side; it is not an official college record. Proofs are kept on the phone and are not part of Backup.
+
+## Per-subject targets, colours and grades
+
+- **Own target per subject** (Menu > Settings > Subjects): for example 85% for a lab. Subjects without one use the default. Subject status, the bunk numbers, forecasts, the day-off plan and the widget all use each subject's own target.
+- **Subject colours** (same place): a dot beside each subject on Today and Subjects.
+- **Grades** (Schedule tab or Menu): SGPA per semester from credits and grades, and a CGPA across the semesters you save. Grade points follow the common 10-point scale and the percentage uses (CGPA - 0.75) x 10, so check them against your college's rules. Grades are kept across Start a new semester.
