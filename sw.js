@@ -17,7 +17,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin === location.origin && url.pathname.endsWith('/calendar.ics')) {
-    e.respondWith(caches.open(ICS).then((c) => c.match(url.origin + url.pathname)).then((r) => r || new Response('No calendar file yet. Open the app, go to Schedule and tap Add to Apple Calendar.', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } })));
+    e.respondWith(caches.open(ICS).then((c) => c.match(url.origin + url.pathname)).then((r) => r || new Response('No calendar file yet. Open the app, go to Schedule and use Apple Calendar or Google Calendar.', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } })));
     return;
   }
   if (url.origin === location.origin) {

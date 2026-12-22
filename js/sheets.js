@@ -104,13 +104,11 @@ export function openSettings(errors = []) {
         const toId = document.getElementById(`mg-${el.dataset.id}`).value;
         const to = s.subjects.find((x) => x.id === toId);
         if (!to) return openSettings([`Choose which subject “${from.name}” should merge into.`]), focusErrors();
-        if (!confirm(`Merge “${from.name}” into “${to.name}”? Its classes, marks and opening balance move to “${to.name}”, and “${from.name}” is removed. You can undo this.`)) return;
         ctx.store.commit(`Merged ${from.name} into ${to.name}`, (d) => mergeSubjects(d, from.id, to.id));
         openSettings();
       },
       delsub: (el) => {
         const sub = s.subjects.find((x) => x.id === el.dataset.id);
-        if (!confirm(`Delete "${sub.name}" with its timetable slots, opening balance and logged attendance? You can undo this.`)) return;
         ctx.store.commit(`Subject "${sub.name}" deleted`, (d) => {
           const id = sub.id;
           d.subjects = d.subjects.filter((x) => x.id !== id); d.template = d.template.filter((t) => t.subjectId !== id);

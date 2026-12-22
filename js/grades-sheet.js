@@ -60,7 +60,7 @@ function editor(errors = []) {
         ctx.store.commit('Semester grades saved', (d) => { d.grades = d.grades || []; const k = d.grades.findIndex((x) => x.id === sem.id); if (k >= 0) d.grades[k] = sem; else d.grades.push(sem); });
         draft = null; list();
       },
-      remove: () => { if (!confirm(`Delete ${draft.name}?`)) return; const id = draft.id; ctx.store.commit('Semester deleted', (d) => { d.grades = d.grades.filter((x) => x.id !== id); }); draft = null; list(); },
+      remove: () => { const id = draft.id; ctx.store.commit('Semester deleted', (d) => { d.grades = d.grades.filter((x) => x.id !== id); }); draft = null; list(); },
     },
     inputs: {
       name: (el) => { draft.name = el.value; },

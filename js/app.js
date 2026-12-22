@@ -11,7 +11,7 @@ import { openSwap } from './swap.js';
 import { renderHome, examName } from './home.js';
 import { batteryHTML, sweepBattery } from './dial.js';
 import { openExams, importExamList } from './exams.js';
-import { renderScheduleTab, scheduleActions } from './calendar-export.js';
+import { renderScheduleTab, scheduleActions, onCalPref } from './calendar-export.js';
 import { openProof } from './proof-sheet.js';
 import { hasProof, loadProofKeys, wipeProofs } from './proof-store.js';
 import { proofKey } from './proof.js';
@@ -364,7 +364,6 @@ const actions = {
   swap: (el) => openSwap(el.dataset.date, el.dataset.slot),
   'del-extra': (el) => {
     const id = el.dataset.id;
-    if (!confirm('Delete this one-off class and its attendance mark?')) return;
     store.commit('One-off class deleted', (x) => { x.extras = x.extras.filter((e) => e.id !== id); for (const k of Object.keys(x.logs)) if (k.endsWith('|' + id)) delete x.logs[k]; });
   },
   'plan-day': (el) => openPlanner(el.dataset.date),
@@ -381,6 +380,7 @@ document.addEventListener('click', (e) => {
 });
 addEventListener('scroll', () => document.querySelector('.bar').classList.toggle('scrolled', scrollY > 44), { passive: true });
 document.addEventListener('change', (e) => {
+  if (e.target.dataset.chg === 'cal-pref') onCalPref();
   if (e.target.dataset.chg === 'day-pick' && isISODate(e.target.value)) setDate(e.target.value);
 });
 $('#menuBtn').addEventListener('click', () => openMenu());

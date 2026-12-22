@@ -159,7 +159,7 @@ You asked for one agent per role. I did the roles in sequence myself (architectu
 
 ## Apple Calendar
 
-The **Schedule** tab has **Add to Apple Calendar**. It builds an `.ics` file from your timetable (one weekly repeating event per class until the semester end, skipping holidays and "no class" days, with one-off and swapped classes handled) and your exams (all-day when no time is set), with optional reminders. On an iPhone, open the file and choose Add to Calendar. Adding it again updates the same events because each has a stable id. The same tab opens the timetable reader (photo, PDF or paste), the exams list and the attendance calendar.
+The **Schedule** tab has a Calendar and reminders section with **Apple Calendar** and **Google Calendar** buttons and the reminder choices inline (no extra popup). Deleting an exam, one-off class, subject or grade semester no longer asks first; use the Undo toast. Google Calendar on Android opens the same file directly, elsewhere it saves it and opens Google Calendar's import page. Originally: **Add to Apple Calendar**. It builds an `.ics` file from your timetable (one weekly repeating event per class until the semester end, skipping holidays and "no class" days, with one-off and swapped classes handled) and your exams (all-day when no time is set), with optional reminders. On an iPhone, open the file and choose Add to Calendar. Adding it again updates the same events because each has a stable id. The same tab opens the timetable reader (photo, PDF or paste), the exams list and the attendance calendar.
 
 ## Reading an exam timetable
 

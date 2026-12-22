@@ -53,7 +53,6 @@ function draw(back) {
       edit: (el) => { editing = { ...s.exams.find((x) => x.id === el.dataset.id) }; errors = []; info = []; draw(back); },
       cancel: () => { editing = null; errors = []; draw(back); },
       del: () => {
-        if (!confirm(`Delete ${examName(editing)} on ${formatDay(editing.date)}?`)) return;
         const id = editing.id;
         ctx.store.commit('Exam deleted', (d) => { d.exams = d.exams.filter((x) => x.id !== id); });
         editing = null; draw(back);
