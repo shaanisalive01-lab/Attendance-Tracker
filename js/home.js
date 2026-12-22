@@ -86,8 +86,15 @@ function fixSection(s, today) {
   }).join('')}</ul></section>`;
 }
 
+function welcome(s) {
+  if (s.template.length || s.subjects.length) return '';
+  const step = (act, n, t, sub) => `<button type="button" class="list-btn" data-act="${act}"><span class="lead">${n}</span><span><strong>${t}</strong><small>${sub}</small></span><span class="chev" aria-hidden="true">›</span></button>`;
+  return `<section class="card welcome"><h2>Welcome to Margin</h2><p class="hint" style="margin:4px 0 14px">Three quick steps and it starts doing the maths for you.</p>
+    ${step('open-timetable', '1️⃣', 'Add your timetable', 'Photo, PDF, paste or type it in')}${step('open-previous', '2️⃣', 'Add your attendance so far', 'From your college report, or the totals')}${step('open-exams', '3️⃣', 'Add your exams', 'Read them from a photo, or add them by hand')}</section>`;
+}
+
 export function renderHome() {
   const s = ctx.store.state, today = todayISO(), now = nowHHMM();
   const ups = upcomingExams(s, today, now);
-  return attendanceDial(s) + examRail(ups, today, now) + studySection(s, today, now) + fixSection(s, today);
+  return welcome(s) + attendanceDial(s) + examRail(ups, today, now) + studySection(s, today, now) + fixSection(s, today);
 }

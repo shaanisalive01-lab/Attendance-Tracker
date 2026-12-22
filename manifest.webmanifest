@@ -1,7 +1,7 @@
 {
-  "name": "Attendance Tracker",
-  "short_name": "Attendance",
-  "description": "Personal attendance tracker with a bunk calculator. Data stays on your device.",
+  "name": "Margin",
+  "short_name": "Margin",
+  "description": "Know how much you can miss. Attendance, timetable and exams, kept on your phone.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -9,8 +9,8 @@
   "background_color": "#f6f6f5",
   "theme_color": "#111110",
   "icons": [
-    { "src": "icons/icon-192.png?v=2", "sizes": "192x192", "type": "image/png" },
-    { "src": "icons/icon-512.png?v=2", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+    { "src": "icons/icon-192.png?v=3", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png?v=3", "sizes": "512x512", "type": "image/png", "purpose": "any" }
   ],
   "shortcuts": [
     { "name": "Home", "url": "./" },

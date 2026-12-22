@@ -1,4 +1,6 @@
-# Attendance Tracker (PWA)
+# Margin (PWA)
+
+*Know how much you can miss.* Share `join.html` with friends: it explains what Margin is and how to put it on a Home Screen. Everyone gets their own data on their own phone.
 
 A personal attendance tracker for one student. Runs in Safari on iPhone and can be added to the Home Screen.
 Local-first: data lives in the browser's `localStorage`. Accounts are optional and off until a database is connected (see below). No connection to any college website, nothing scraped.

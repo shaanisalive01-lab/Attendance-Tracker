@@ -77,7 +77,7 @@ function examEvents(state, opts, stamp) {
 export function buildIcs(state, opts = {}) {
   const o = { classes: true, exams: true, classAlarm: null, examAlarm: false, ...opts };
   const stamp = o.stamp || stampOf();
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Attendance Tracker//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Margin//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
     ...(o.classes ? classEvents(state, o, stamp) : []), ...(o.exams ? examEvents(state, o, stamp) : []), 'END:VCALENDAR'];
   return lines.map(fold).join('\r\n') + '\r\n';
 }
