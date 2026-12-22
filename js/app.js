@@ -12,6 +12,10 @@ import { renderHome, examName } from './home.js';
 import { batteryHTML, sweepBattery } from './dial.js';
 import { openExams, importExamList } from './exams.js';
 import { renderScheduleTab, scheduleActions } from './calendar-export.js';
+import { openProof } from './proof-sheet.js';
+import { hasProof, loadProofKeys, wipeProofs } from './proof-store.js';
+import { proofKey } from './proof.js';
+import { startSync } from './cloud-sheet.js';
 import { haptic } from './haptics.js';
 import { attachSlide } from './slide.js';
 import { showSheet } from './sheet-core.js';
@@ -145,7 +149,7 @@ function classRow(i, ctxInfo) {
   const edit = i.extra && i.origin ? undoChangeBtn(i) : i.extra ? `<button type="button" class="textbtn" data-act="del-extra" data-id="${esc(i.slotId)}" aria-label="Delete extra class ${esc(name)}">Delete</button>` : '';
   const marks = i.status === 'H' ? '<div class="meta">Holiday, so nothing to mark</div>' : `<div class="seg four">${btn('A', 'Attended', '✅', 'Went')}${btn('M', 'Missed', '❌', 'Skipped')}${btn('C', 'No class', '😴', 'None')}${btn('N', 'Not yet', '⏳', 'Later')}</div>`;
   return row('', `${head(`<span class="pc ${statusOf(st.attended, st.held, thr)}">${fmtPct(percent(st.attended, st.held))}</span>`)}${marks}
-    <div class="tools"><span class="meta">${st.attended} of ${st.held} classes</span><span class="push"></span>${skip}${swapBtn(i)}${edit}</div>`, `${fmtTime(i.start)} to ${fmtTime(i.end)}`);
+    <div class="tools"><span class="meta">${st.attended} of ${st.held} classes</span><span class="push"></span>${i.date <= today && i.status !== 'H' ? `<button type="button" class="textbtn" data-act="proof" data-slot="${esc(i.slotId)}" data-fk="pf:${i.slotId}" aria-label="Proof of attendance for ${esc(name)}">${hasProof(proofKey(i.date, i.slotId)) ? '📎 View proof' : '📸 Proof'}</button>` : ''}${skip}${swapBtn(i)}${edit}</div>`, `${fmtTime(i.start)} to ${fmtTime(i.end)}`);
 }
 
 function renderToday() {
@@ -322,6 +326,10 @@ const actions = {
     });
   },
   ...scheduleActions,
+  proof: (el) => {
+    const i = dayInstances().find((x) => x.slotId === el.dataset.slot);
+    if (i) openProof({ date: i.date, slotId: i.slotId, subject: subjectName(i.subjectId), start: i.start, end: i.end });
+  },
   'sub-open': (el) => openSubjectSheet(el.dataset.sid),
   'goto-today': () => { ctx.ui.date = todayISO(); render(); goTo(1); },
   'mini-mark': (el) => {
@@ -464,9 +472,9 @@ document.addEventListener('visibilitychange', () => {
 function wipeEverything() {
   ctx.vault.erase();
   for (const k of Object.keys(localStorage)) if (k.startsWith('attendance-tracker/')) localStorage.removeItem(k);
-  caches.delete('attendance-ics').finally(() => location.reload());
+  Promise.all([caches.delete('attendance-ics'), wipeProofs()]).finally(() => location.reload());
 }
-initLock(ctx.vault, { wipeAll: wipeEverything, unlocked: () => { render(); syncExamFeed(); if (current === 0) requestAnimationFrame(bootDial); }, changed: () => {} });
+initLock(ctx.vault, { wipeAll: wipeEverything, unlocked: () => { render(); syncExamFeed(); document.dispatchEvent(new Event('visibilitychange')); if (current === 0) requestAnimationFrame(bootDial); }, changed: () => {} });
 $('#menuBtn').innerHTML = icon('menu', { size: 22 });
 document.querySelectorAll('[data-ic]').forEach((el) => { el.innerHTML = icon(el.dataset.ic, { size: 22 }); });
 if (store.loadNotice) { const n = $('#notice'); n.textContent = store.loadNotice; n.hidden = false; }
@@ -477,4 +485,6 @@ render();
 setCurrent(VIEWS[view] ?? 0);
 if (current === 0) requestAnimationFrame(bootDial);
 syncExamFeed();
+loadProofKeys().then(render).catch(() => {});
+startSync();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});

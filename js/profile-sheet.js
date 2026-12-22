@@ -37,7 +37,7 @@ export function openProfile(back = null, errors = [], notice = '') {
          <div class="field"><label for="np2">Repeat passcode</label><input id="np2" type="password" autocomplete="off" autocapitalize="off"></div><button type="button" class="primary" data-sact="set">Turn on passcode</button>`}
       <p class="hint">A longer passcode is safer. If you forget it, the only way back in is erasing the app's data and restoring a backup. It cannot be recovered.</p></div>
     <div class="card"><h3>What is stored, and where</h3><ul class="small" style="margin:0;padding-left:18px">
-      <li>Everything lives in this browser on this phone. No account, no server, no tracking.</li>
+      <li>Name and roll number stay in this browser on this phone, even if you sign in. No tracking.</li>
       <li>Name and roll number: ${locked ? 'encrypted with your passcode' : 'stored as plain text (turn on the passcode to encrypt them)'}.</li>
       <li>Attendance, timetable and notes are not encrypted. They are not personal identifiers, and the passcode hides them behind the lock screen.</li>
       <li>Backups and the widget file leave out your name and roll number unless you tick the box when exporting a backup.</li>

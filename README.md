@@ -1,7 +1,7 @@
 # Attendance Tracker (PWA)
 
 A personal attendance tracker for one student. Runs in Safari on iPhone and can be added to the Home Screen.
-Local-first: data lives in the browser's `localStorage`. No backend, no login, no connection to any college website, nothing scraped.
+Local-first: data lives in the browser's `localStorage`. Accounts are optional and off until a database is connected (see below). No connection to any college website, nothing scraped.
 
 ## Run it
 
@@ -80,7 +80,7 @@ Limits to know: iOS gives web apps no background file access, so the percentages
 
 **Menu → Profile and privacy** lets you add a name, roll number (USN) and college. All optional.
 
-- **Local only.** Stored in this browser on this phone. No account, no server. A content security policy limits the page to the OCR library host, used only when you scan a photo.
+- **Local first.** Stored in this browser on this phone. Nothing is sent anywhere unless the owner connects a database and you sign in.
 - **Passcode lock (optional, 6+ characters).** Hides the whole app behind a lock screen on opening and after a minute away, and encrypts your name and roll number (AES-GCM, key from PBKDF2-SHA-256 with 210,000 rounds). Wrong tries slow down after three. A forgotten passcode cannot be recovered; the only way back in is **Forgot passcode → erase everything** and restoring a backup.
 - **Not encrypted:** attendance, timetable and settings. They hold no identifiers, and the lock screen hides them from view, but anyone who can read this browser's raw storage could read them.
 - **Kept out of other files.** Backups leave your name and roll number out unless you tick “Include my name and roll number” (then they are plain text in the file). The widget data file and the undo history never contain them.
@@ -172,3 +172,18 @@ The look follows your phone by default: **Cream** in light mode and **Night** in
 Why Add to Calendar works through an address: iPhone only offers Add to Calendar for a real web address that returns a calendar file, not for a temporary in-page file. The app stores the file in the service worker cache and opens `calendar.ics` on its own site, where the service worker serves it as `text/calendar`. If the service worker is not running yet (first launch after an update), the button says to reopen the app once.
 
 Dark looks have a **backdrop** (Settings > Look): Dots (default), Graph paper, Deep teal, Wine, Plain black or Navy. Auto now uses **Ink** (dark cards) in dark mode. Emoji use the system emoji font, which is Apple's on iPhone. Sliding a finger along the tab bar, the day strip or the Went/Skipped/None/Later buttons gives a tick for each button (lift to pick on the strip and buttons; the tab bar switches as you slide), and the exam row ticks as it settles on each card.
+
+## Accounts and database (optional)
+
+Without this, everyone who opens the app already gets their own separate data on their own phone. The database adds sign-in, a copy of the data online and use on more than one phone.
+
+1. Create a free project at [supabase.com](https://supabase.com).
+2. SQL Editor: paste `supabase/schema.sql` and run it. It creates the tables and the row level security rules that keep each user to their own rows.
+3. Project Settings > API: copy the project URL and the **public** (anon or publishable) key into `js/config.js`, then push. Never put the secret or `service_role` key there.
+4. For sign-up without an email step, turn off "Confirm email" under Authentication > Providers > Email. Left on, new users confirm by email before signing in.
+
+What is stored online: the email address, the app data (subjects, timetable, marks, exams, plans) and proof fingerprints. Name, roll number, passcode and proof photos stay on the phone. The owner of the Supabase project can read what is stored, so tell the people who sign up.
+
+## Attendance proofs
+
+On the Today tab, **Proof** under a class saves a photo, a note, the time and (only if ticked) the location. The record is sealed with a SHA-256 fingerprint, so later changes show. When signed in, the fingerprint is also sent to the database, which stamps its own time that the app cannot edit. **Share report** makes a page to send or show. This supports your side; it is not an official college record. Proofs are kept on the phone and are not part of Backup.

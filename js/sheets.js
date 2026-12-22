@@ -9,6 +9,8 @@ import { openWidget } from './widget-sheet.js';
 import { openExams } from './exams.js';
 import { openProfile, idLine } from './profile-sheet.js';
 import { hasProfile } from './profile.js';
+import { openProofList } from './proof-sheet.js';
+import { openAccount } from './cloud-sheet.js';
 import { computeStats, upcomingCounts, instancesBetween, makeBackup, validateBackup, THRESHOLDS, findSubject, mergeSubjects, newSemesterState } from './model.js';
 import { percent, skipAllowance, recovery, statusOf, projectMiss, projectAttend, projectSemesterEnd, semesterSkipBudget } from './calc.js';
 import { icon } from './icons.js';
@@ -22,6 +24,8 @@ export function openMenu() {
   showSheet({
     title: 'Menu',
     html: idLine() + item('prof', '🪪', 'Profile and privacy', 'Name, roll number and passcode lock')
+      + item('acct', '☁️', 'Account and sync', 'Sign in to keep your data in the database')
+      + item('proofs', '📸', 'Attendance proofs', 'Photos and records to show if you are marked absent')
       + item('tt', '🗓️', 'Timetable', 'Scan, review, or type your weekly timetable')
       + item('exams', '📝', 'Exams', 'IA, lab internals and end sems, with countdowns')
       + item('cal', '📆', 'Calendar', 'Month view coloured by attended and missed days')
@@ -31,7 +35,7 @@ export function openMenu() {
       + item('wid', '🧩', 'Home Screen widget', 'Show next classes and attendance on your Home or lock screen')
       + item('bak', '💾', 'Backup and restore', 'Export or import a JSON file')
       + item('about', 'ℹ️', 'About and assumptions', 'How numbers are calculated'),
-    acts: { exams: () => openExams(openMenu), prof: () => openProfile(openMenu), wid: () => openWidget(openMenu), cal: () => openCalendar(null, openMenu), plan: () => openPlanner(null, openMenu), tt: () => openTimetable(openMenu), prev: () => openPrevious(openMenu), set: () => openSettings(), bak: () => openBackup(), about: () => openAbout() },
+    acts: { acct: () => openAccount(openMenu), proofs: () => openProofList(openMenu), exams: () => openExams(openMenu), prof: () => openProfile(openMenu), wid: () => openWidget(openMenu), cal: () => openCalendar(null, openMenu), plan: () => openPlanner(null, openMenu), tt: () => openTimetable(openMenu), prev: () => openPrevious(openMenu), set: () => openSettings(), bak: () => openBackup(), about: () => openAbout() },
   });
 }
 
@@ -179,7 +183,7 @@ async function download(share) {
 function openAbout() {
   showSheet({
     title: 'About and assumptions', back: openMenu,
-    html: `<div class="card"><h3>Your data</h3><p>Everything is stored on this device in the browser. There is no account, no server and no connection to any college website. The Home Screen app and Safari keep <strong>separate</strong> storage, so use Backup to move data between them.</p></div>
+    html: `<div class="card"><h3>Your data</h3><p>Data is stored on this device in the browser. It is copied online only if you sign in under Menu, Account and sync. There is no connection to any college website. The Home Screen app and Safari keep <strong>separate</strong> storage, so use Backup to move data between them.</p></div>
     <div class="card"><h3>How the numbers work</h3><ul>
       <li>Total held = opening balance + classes you marked. Missed and Attended both count as held. “Not yet” counts as nothing.</li>
       <li>Percentage = attended ÷ held.</li>
